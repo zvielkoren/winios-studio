@@ -1,0 +1,9 @@
+/target
+**/node_modules
+/ui/dist
+!/ui/dist/.gitkeep
+*.ipa
+*.p12
+*.mobileprovision
+.env
+.claude/settings.local.json
