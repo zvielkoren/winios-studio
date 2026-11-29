@@ -27,6 +27,7 @@ and debug iOS / Flutter apps without owning a Mac. It orchestrates:
 | `crates/usb-bridge` | `winios-usb-bridge` | lib | core |
 | `crates/telemetry` | `winios-telemetry` | lib | core |
 | `crates/mirror-engine` | `winios-mirror-engine` | lib | core |
+| `crates/updater` | `winios-updater` | lib | core |
 | `crates/cli` | `winios-cli` (bin `winios`) | bin | all libs |
 | `src-tauri` | `winios-studio` | bin + lib | all libs |
 | `ui/` | Vite + TypeScript + Tailwind frontend | — | Tauri IPC |
@@ -64,6 +65,7 @@ already defined. These signatures are **the contract** consumed by `cli` and
 | usb-bridge | `UsbBridge::{new, list_usb_devices, attach_iphones, detach, list_ios_devices, device_info, install_ipa, uninstall_app, list_apps, launch_app, spawn_watcher}`, `UsbipdDevice`, `InstalledApp`, `UsbError` |
 | telemetry | `SyslogStreamer::{new, start}`, `SyslogHandle::{stop, join}`, `LogFilter::compile`, `CompiledFilter::matches`, `parse_syslog_line`, `AudioParser::{new, parse}`, `TelemetryError` |
 | mirror-engine | `MirrorEngine::{new, start, stop, status, subscribe_frames, wda}`, `WdaClient::{new, base_url, is_ready, gesture, press, window_size, screenshot}`, `VideoFrame`, `FrameFormat`, `MirrorError` |
+| updater | `UpdateChecker::{new, with_http_client, check, download_installer}`, `UpdateStatus`, `ReleaseInfo`, `ReleaseAsset`, `AssetKind`, `UpdateState`, `should_auto_check`, `default_download_dir`, `UpdateError` |
 
 ## Shared event / IPC schema
 
@@ -140,6 +142,15 @@ cargo test --workspace
 All tests must pass on a machine with **no** iPhone, Docker, WSL or network: use
 `MockCommandRunner`, fixture files and `wiremock`. Tests that need real hardware are
 `#[ignore]`d with a reason.
+
+## Releases & updates
+
+- Installers: `npm --prefix ui run tauri -- build` → `target/release/bundle/{nsis,msi}`. The
+  version comes from the root `Cargo.toml` (`tauri.conf.json` has no `version`).
+- Pushing a `v<version>` tag runs `.github/workflows/release.yml`, which publishes the
+  installers, the CLI zip and `SHA256SUMS.txt` as a GitHub Release.
+- `winios-updater` reads those releases. It must never launch an installer whose SHA-256 it
+  could not verify.
 
 ## Frontend
 

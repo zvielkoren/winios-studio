@@ -1,0 +1,56 @@
+[connected:00008110-001A2B3C4D5E801E]
+Nov 28 22:51:00 Zvis-iPhone SpringBoard[58] <Notice>: [com.example.flutterAudio] Bootstrapping application
+Nov 28 22:51:00 Zvis-iPhone runningboardd(RunningBoard)[33] <Notice>: Acquiring assertion targeting [app<com.example.flutterAudio>:412]
+Nov 28 22:51:00 Zvis-iPhone Runner(Flutter)[412] <Notice>: flutter: Observatory listening on http://127.0.0.1:50122/
+Nov 28 22:51:00 Zvis-iPhone Runner(libsystem_info.dylib)[412] <Debug>: Retrieve User by ID
+Nov 28 22:51:01 Zvis-iPhone Runner(Flutter)[412] <Notice>: flutter: AudioEngine starting (sampleRate=48000, bufferSize=256)
+Nov 28 22:51:01 Zvis-iPhone mediaserverd(AudioToolbox)[29] <Notice>: AudioSessionActivate: session 0x1a2b activated
+Nov 28 22:51:01 Zvis-iPhone Runner(Flutter)[412] <Notice>: Threshold: -30 dB
+Nov 28 22:51:01 Zvis-iPhone Runner(Flutter)[412] <Notice>: Peak (dB): -12.4
+Nov 28 22:51:01 Zvis-iPhone Runner(Flutter)[412] <Notice>: RMS (dB): -30.1
+Nov 28 22:51:01 Zvis-iPhone Runner(Flutter)[412] <Notice>: Noise Floor: -62.0 dB
+Nov 28 22:51:01 Zvis-iPhone kernel <Notice>: AppleBiometricSensor: connected
+Nov 28 22:51:02 Zvis-iPhone Runner(Flutter)[412] <Notice>: [DSP] peak=-11.8dB rms=-29.4dB noiseFloor=-61.5
+Nov 28 22:51:02 Zvis-iPhone Runner(Flutter)[412] <Notice>: TRANSIENT ONSET DETECTED magnitude -8.2 dB
+Nov 28 22:51:02 Zvis-iPhone Runner(Flutter)[412] <Notice>: Counter[clicks] = 42
+Nov 28 22:51:02 Zvis-iPhone backboardd(CoreBrightness)[67] <Notice>: Lux=120.5 nits=310
+Nov 28 22:51:02 Zvis-iPhone Runner(Flutter)[412] <Error>: flutter: Unhandled exception:
+    PlatformException(AUDIO_ERR, Buffer underrun, null, null)
+    #0      AudioEngine._process (package:audio/engine.dart:118:7)
+    #1      _rootRunUnary (dart:async/zone.dart:1406:47)
+Nov 28 22:51:02 Zvis-iPhone Runner(Flutter)[412] <Notice>: Threshold (dB) = -28.5
+Nov 28 22:51:03 Zvis-iPhone Runner(Flutter)[412] <Notice>: Peak (dB): -10.2
+Nov 28 22:51:03 Zvis-iPhone Runner(Flutter)[412] <Notice>: transient onset detected magnitude=-4.5dB label=SNAP
+Nov 28 22:51:03 Zvis-iPhone Runner(Flutter)[412] <Notice>: clickCount: 43
+Nov 28 22:51:03 Zvis-iPhone Runner(Flutter)[412] <Notice>: [COUNTER] onsets=17
+Nov 28 22:51:03 Zvis-iPhone SpringBoard[58] <Error>: Failed to fetch snapshot for scene com.example.flutterAudio
+Nov 28 22:51:03 Zvis-iPhone locationd[71] <Warning>: {"msg":"#Warning Client not authorized", "Client":"com.example.flutterAudio"}
+[0;32mNov 28 22:51:04[0m Zvis-iPhone [1;36mRunner[0m(Flutter)[412] <[33mWarning[0m>: [1mInput gain clipped[0m
+[0;32mNov 28 22:51:04[0m Zvis-iPhone [1;36mRunner[0m(Flutter)[412] <Notice>: Peak (dB): -0.4
+Nov 28 22:51:04 Zvis-iPhone Runner(Flutter)[412] <Notice>: RMS (dB): -18.7
+Nov 28 22:51:04 Zvis-iPhone wifid(WiFiPolicy)[44] <Notice>: __WiFiDeviceManagerEvaluateAPEnvironment: rssi=-55
+Nov 28 22:51:04 Zvis-iPhone Runner(Flutter)[412] <Notice>: flutter: frame rendered in 6.2ms
+Nov 28 22:51:05 Zvis-iPhone Runner(Flutter)[412] <Notice>: Noise Floor: -63.4 dB
+Nov 28 22:51:05 Zvis-iPhone Runner(Flutter)[412] <Notice>: TRANSIENT ONSET DETECTED
+Nov 28 22:51:05 Zvis-iPhone Runner(Flutter)[412] <Notice>: Counter[clicks] = 44
+Nov 28 22:51:05 Zvis-iPhone Runner(Flutter)[412] <Info>: flutter: audio callback took 1.2ms
+Nov 28 22:51:05 Zvis-iPhone Runner(Flutter)[412] <Notice>: flutter: Detected config:
+  {
+    "mode": "measurement",
+    "channels": 1
+  }
+Nov 28 22:51:06 Zvis-iPhone Runner(Flutter)[412] <Notice>: Peak (dB): -14.9
+Nov 28 22:51:06 Zvis-iPhone Runner(Flutter)[412] <Notice>: RMS (dB): -33.0
+Nov 28 22:51:06 Zvis-iPhone CommCenter[90] <Notice>: #I Signal strength: bars=3
+Nov 28 22:51:06 Zvis-iPhone Runner(Flutter)[412] <Fault>: flutter: Audio route lost
+Nov  3 09:04:17 Zvis-iPhone kernel <Notice>: wlan0:com.apple.p2p: Peer joined (single digit day)
+Nov 28 22:51:07.123456 Zvis-iPhone Runner(Flutter)[412] <Notice>: Peak (dB): -9.1
+Nov 28 22:51:07 Zvis-iPhone Runner(Flutter)[412] <Notice>: Threshold: -32 dB
+Nov 28 22:51:07 Zvis-iPhone Runner(Flutter)[412] <Notice>: peak=-8.8dB
+Nov 28 22:51:07 Zvis-iPhone SpringBoard[58] <Notice>: Peak (dB): -99 (SpringBoard is not in the Runner scope)
+Nov 28 22:51:07 Zvis-iPhone Runner(Flutter)[412] <Notice>: TRANSIENT ONSET DETECTED magnitude -6.1 dB label=CLICK
+Nov 28 22:51:08 Zvis-iPhone Runner(Flutter)[412] <Notice>: Counter[clicks] = 45
+Nov 28 22:51:08 Zvis-iPhone Runner(Flutter)[412] <Debug>: flutter: buffer pool size 8
+Nov 28 22:51:08 Zvis-iPhone assertiond[61] <Notice>: Invalidating assertion for app<com.example.flutterAudio>
+Nov 28 22:51:08 Zvis-iPhone Runner(Flutter)[412] <Notice>: flutter: AudioEngine stopped
+[disconnected:00008110-001A2B3C4D5E801E]

@@ -1,0 +1,16 @@
+latest: Pulling from sickcodes/docker-osx
+a2318d6c47ec: Already exists
+4f4fb700ef54: Pulling fs layer
+9d2c1f0b6a77: Pulling fs layer
+e1c4f7b2d9a3: Pulling fs layer
+4f4fb700ef54: Verifying Checksum
+4f4fb700ef54: Download complete
+4f4fb700ef54: Pull complete
+9d2c1f0b6a77: Waiting
+9d2c1f0b6a77: Download complete
+9d2c1f0b6a77: Pull complete
+e1c4f7b2d9a3: Download complete
+e1c4f7b2d9a3: Pull complete
+Digest: sha256:5b3f8e0b7a1d2c4e6f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6
+Status: Downloaded newer image for sickcodes/docker-osx:latest
+docker.io/sickcodes/docker-osx:latest

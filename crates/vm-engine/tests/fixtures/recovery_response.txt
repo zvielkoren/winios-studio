@@ -1,0 +1,7 @@
+AP: 041-91758
+AU: http://oscdn.apple.com/content/downloads/14/48/041-91758/sbdwcvkcrwbcwmmgrbqqbdvbaw7ywe9xn4/RecoveryImage/BaseSystem.dmg
+AH: 0D5E0E7A0EAA52C6F1C9B6F0C0E1E3D9B2A0C3F1
+AT: expires=1764327600~access=/content/downloads/14/48/041-91758/sbdwcvkcrwbcwmmgrbqqbdvbaw7ywe9xn4/RecoveryImage/*~md5=0f1e2d3c4b5a69788796a5b4c3d2e1f0
+CU: http://oscdn.apple.com/content/downloads/14/48/041-91758/sbdwcvkcrwbcwmmgrbqqbdvbaw7ywe9xn4/RecoveryImage/BaseSystem.chunklist
+CH: 7A1C3E5F79B1D3F5A7C9E1B3D5F7A9C1E3B5D7F9
+CT: expires=1764327600~access=/content/downloads/14/48/041-91758/sbdwcvkcrwbcwmmgrbqqbdvbaw7ywe9xn4/RecoveryImage/*~md5=a1b2c3d4e5f60718293a4b5c6d7e8f90

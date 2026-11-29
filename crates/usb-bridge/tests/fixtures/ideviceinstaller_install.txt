@@ -1,0 +1,16 @@
+WARNING: could not locate iTunesMetadata.plist in archive!
+Copying 'C:\Users\dev\build\Runner.ipa' to device... DONE.
+Installing 'com.example.runner'
+Install: CreatingStagingDirectory (5%)
+Install: ExtractingPackage (15%)
+Install: InspectingPackage (20%)
+Install: TakingInstallLock (20%)
+Install: PreflightingApplication (30%)
+Install: InstallingEmbeddedProfile (30%)
+Install: VerifyingApplication (40%)
+Install: CreatingContainer (50%)
+Install: InstallingApplication (60%)
+Install: PostflightingApplication (70%)
+Install: SandboxingApplication (80%)
+Install: GeneratingApplicationMap (90%)
+Install: Complete

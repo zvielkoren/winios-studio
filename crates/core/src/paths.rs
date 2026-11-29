@@ -5,10 +5,24 @@
 //!
 //! On non-Windows hosts (CI, development) the XDG-ish fallbacks
 //! `$HOME/.config/WinIOS-Studio` and `$HOME/.local/share/WinIOS-Studio` are used.
+//! `WINIOS_CONFIG_DIR` / `WINIOS_DATA_DIR` override both (useful for tests and
+//! portable installs).
+//!
+//! The module also provides pure Windows ⇄ WSL ⇄ Docker Desktop path conversions
+//! ([`to_wsl_path`], [`from_wsl_path`], [`to_docker_desktop_path`], ...) and
+//! [`shell_quote`] for passing paths through POSIX shells.
 
 use std::path::PathBuf;
 
 use crate::error::{CoreError, Result};
+
+mod wsl;
+
+pub use wsl::{
+    from_wsl_path, from_wsl_path_in_distro, from_wsl_path_with_root, shell_quote,
+    to_docker_desktop_path, to_wsl_path, to_wsl_path_with_root, wsl_unc_distro,
+    DEFAULT_WSL_MOUNT_ROOT, DOCKER_DESKTOP_MOUNT_ROOT,
+};
 
 /// Application directory name.
 pub const APP_DIR_NAME: &str = "WinIOS-Studio";
@@ -43,10 +57,7 @@ pub fn local_data_dir() -> Result<PathBuf> {
     }
     match env_dir("LOCALAPPDATA") {
         Some(d) => Ok(d.join(APP_DIR_NAME)),
-        None => Ok(home_dir()?
-            .join(".local")
-            .join("share")
-            .join(APP_DIR_NAME)),
+        None => Ok(home_dir()?.join(".local").join("share").join(APP_DIR_NAME)),
     }
 }
 

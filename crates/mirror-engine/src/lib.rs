@@ -6,12 +6,31 @@
 //!
 //! **Public API contract** (see `CLAUDE.md`): [`MirrorEngine`], [`VideoFrame`],
 //! [`FrameFormat`], [`WdaClient`].
+//!
+//! Modules:
+//! * [`wda`] — WebDriverAgent HTTP client and pure W3C-actions payload builders.
+//! * [`capture`] — capture backends and their helper command templates.
+//! * [`rtp`] — RFC 3550 / RFC 6184 RTP H.264 depacketizer (UxPlay backend).
+//! * [`h264`] — Annex-B splitter, access-unit assembler and SPS parser.
+//! * [`fps`] — rolling fps calculator.
+//! * [`mapping`] — canvas → device coordinate mapping with letterboxing.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
-use std::sync::Arc;
+pub mod capture;
+mod engine;
+pub mod fps;
+pub mod h264;
+pub mod mapping;
+pub mod rtp;
+pub mod wda;
 
-use tokio::sync::broadcast;
-use winios_core::{CoreError, EventBus, HardwareButton, MirrorConfig, MirrorStatus, SharedRunner, TouchGesture};
+use winios_core::CoreError;
+
+pub use capture::{CaptureCommands, CommandTemplate, TemplateVars};
+pub use engine::{MirrorEngine, FRAME_CHANNEL_CAPACITY, STATUS_INTERVAL};
+pub use fps::FpsCounter;
+pub use mapping::map_canvas_to_device;
+pub use wda::WdaClient;
 
 /// Errors from the mirror engine.
 #[derive(Debug, thiserror::Error)]
@@ -40,6 +59,12 @@ pub enum FrameFormat {
 }
 
 /// One video frame.
+///
+/// * `seq` — per-session frame counter starting at 0.
+/// * `width`/`height` — pixel size (from the H.264 SPS or image header; 0 until known).
+/// * `keyframe` — H.264 IDR access unit (always `true` for PNG/JPEG frames).
+/// * `timestamp_us` — monotonic microseconds since the session started (receive time).
+/// * `data` — Annex-B access unit (4-byte start codes) or the encoded image.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VideoFrame {
     pub seq: u64,
@@ -49,109 +74,4 @@ pub struct VideoFrame {
     pub keyframe: bool,
     pub timestamp_us: u64,
     pub data: bytes::Bytes,
-}
-
-/// WebDriverAgent HTTP client.
-#[derive(Debug, Clone)]
-pub struct WdaClient {
-    base_url: String,
-}
-
-impl WdaClient {
-    /// Create a client for e.g. `http://127.0.0.1:8100`.
-    pub fn new(base_url: impl Into<String>) -> Self {
-        Self {
-            base_url: base_url.into(),
-        }
-    }
-
-    /// Base URL.
-    pub fn base_url(&self) -> &str {
-        &self.base_url
-    }
-
-    /// `GET /status` — true if WDA is reachable.
-    pub async fn is_ready(&self) -> bool {
-        false
-    }
-
-    /// Perform a touch gesture (device points).
-    pub async fn gesture(&self, gesture: TouchGesture) -> Result<()> {
-        let _ = gesture;
-        Err(CoreError::NotImplemented("WdaClient::gesture").into())
-    }
-
-    /// Press a hardware button / rotate.
-    pub async fn press(&self, button: HardwareButton) -> Result<()> {
-        let _ = button;
-        Err(CoreError::NotImplemented("WdaClient::press").into())
-    }
-
-    /// Screen size in points `(width, height)`.
-    pub async fn window_size(&self) -> Result<(f64, f64)> {
-        Err(CoreError::NotImplemented("WdaClient::window_size").into())
-    }
-
-    /// One PNG screenshot.
-    pub async fn screenshot(&self) -> Result<bytes::Bytes> {
-        Err(CoreError::NotImplemented("WdaClient::screenshot").into())
-    }
-}
-
-/// Screen mirror session manager. Cheap to clone.
-#[derive(Debug, Clone)]
-pub struct MirrorEngine {
-    runner: SharedRunner,
-    config: MirrorConfig,
-    bus: EventBus,
-    frames: broadcast::Sender<Arc<VideoFrame>>,
-    wda: WdaClient,
-}
-
-impl MirrorEngine {
-    /// Create an engine.
-    pub fn new(runner: SharedRunner, config: MirrorConfig, bus: EventBus) -> Self {
-        let (frames, _) = broadcast::channel(16);
-        let wda = WdaClient::new(config.wda_url.clone());
-        Self {
-            runner,
-            config,
-            bus,
-            frames,
-            wda,
-        }
-    }
-
-    /// Start capturing from `udid` (or the first device). Publishes `AppEvent::MirrorStatus`.
-    pub async fn start(&self, udid: Option<String>) -> Result<()> {
-        let _ = (&self.runner, &self.config, &self.bus, udid);
-        Err(CoreError::NotImplemented("MirrorEngine::start").into())
-    }
-
-    /// Stop capturing.
-    pub async fn stop(&self) -> Result<()> {
-        Err(CoreError::NotImplemented("MirrorEngine::stop").into())
-    }
-
-    /// Current status.
-    pub fn status(&self) -> MirrorStatus {
-        MirrorStatus {
-            state: winios_core::MirrorState::Idle,
-            fps: 0.0,
-            width: 0,
-            height: 0,
-            latency_ms: None,
-            message: None,
-        }
-    }
-
-    /// Subscribe to decoded/encoded frames.
-    pub fn subscribe_frames(&self) -> broadcast::Receiver<Arc<VideoFrame>> {
-        self.frames.subscribe()
-    }
-
-    /// WebDriverAgent client for input.
-    pub fn wda(&self) -> &WdaClient {
-        &self.wda
-    }
 }

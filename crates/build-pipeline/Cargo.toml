@@ -21,9 +21,12 @@ chrono = { workspace = true }
 regex = { workspace = true }
 uuid = { workspace = true }
 once_cell = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+plist = { workspace = true }
 
 [lints]
 workspace = true

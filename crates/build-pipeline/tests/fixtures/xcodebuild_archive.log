@@ -1,0 +1,65 @@
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -workspace Demo.xcworkspace -scheme Demo -configuration Release -archivePath /Users/user/winios-shared/workspace/build/winios/Demo.xcarchive -destination generic/platform=iOS archive
+
+User defaults from command line:
+    IDEArchivePathOverride = /Users/user/winios-shared/workspace/build/winios/Demo.xcarchive
+    IDEPackageSupportUseBuiltinSCM = YES
+
+Prepare packages
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (3 targets)
+    Target 'Demo' in project 'Demo'
+        ➜ Explicit dependency on target 'Pods-Demo' in project 'Pods'
+    Target 'Pods-Demo' in project 'Pods'
+        ➜ Explicit dependency on target 'Alamofire' in project 'Pods'
+    Target 'Alamofire' in project 'Pods'
+
+CompileSwift normal arm64 /Users/user/winios-shared/workspace/Pods/Alamofire/Source/Core/Session.swift (in target 'Alamofire' from project 'Pods')
+    cd /Users/user/winios-shared/workspace/Pods
+
+CompileSwift normal arm64 /Users/user/winios-shared/workspace/Pods/Alamofire/Source/Core/Request.swift (in target 'Alamofire' from project 'Pods')
+    cd /Users/user/winios-shared/workspace/Pods
+
+CompileC /Users/user/Library/Developer/Xcode/DerivedData/Demo-abc/Build/Intermediates.noindex/ArchiveIntermediates/Demo/IntermediateBuildFilesPath/Pods.build/Release-iphoneos/Alamofire.build/Objects-normal/arm64/Alamofire-dummy.o /Users/user/winios-shared/workspace/Pods/Target\ Support\ Files/Alamofire/Alamofire-dummy.m normal arm64 objective-c com.apple.compilers.llvm.clang.1_0.compiler (in target 'Alamofire' from project 'Pods')
+    cd /Users/user/winios-shared/workspace/Pods
+
+Ld /Users/user/Library/Developer/Xcode/DerivedData/Demo-abc/Build/Intermediates.noindex/ArchiveIntermediates/Demo/BuildProductsPath/Release-iphoneos/Alamofire/Alamofire.framework/Alamofire normal (in target 'Alamofire' from project 'Pods')
+    cd /Users/user/winios-shared/workspace/Pods
+
+CodeSign /Users/user/Library/Developer/Xcode/DerivedData/Demo-abc/Build/Intermediates.noindex/ArchiveIntermediates/Demo/BuildProductsPath/Release-iphoneos/Alamofire/Alamofire.framework (in target 'Alamofire' from project 'Pods')
+    cd /Users/user/winios-shared/workspace/Pods
+    Signing Identity:     "Apple Development: Jane Doe (ABCDE12345)"
+
+CompileAssetCatalog /Users/user/Library/Developer/Xcode/DerivedData/Demo-abc/Build/Intermediates.noindex/ArchiveIntermediates/Demo/InstallationBuildProductsLocation/Applications/Demo.app /Users/user/winios-shared/workspace/Demo/Assets.xcassets (in target 'Demo' from project 'Demo')
+    cd /Users/user/winios-shared/workspace
+
+CompileSwift normal arm64 /Users/user/winios-shared/workspace/Demo/DemoApp.swift (in target 'Demo' from project 'Demo')
+    cd /Users/user/winios-shared/workspace
+
+CompileSwift normal arm64 /Users/user/winios-shared/workspace/Demo/ContentView.swift (in target 'Demo' from project 'Demo')
+    cd /Users/user/winios-shared/workspace
+
+CompileStoryboard /Users/user/winios-shared/workspace/Demo/Base.lproj/LaunchScreen.storyboard (in target 'Demo' from project 'Demo')
+    cd /Users/user/winios-shared/workspace
+
+ProcessInfoPlistFile /Users/user/Library/Developer/Xcode/DerivedData/Demo-abc/Build/Intermediates.noindex/ArchiveIntermediates/Demo/InstallationBuildProductsLocation/Applications/Demo.app/Info.plist /Users/user/winios-shared/workspace/Demo/Info.plist (in target 'Demo' from project 'Demo')
+    cd /Users/user/winios-shared/workspace
+
+Ld /Users/user/Library/Developer/Xcode/DerivedData/Demo-abc/Build/Intermediates.noindex/ArchiveIntermediates/Demo/InstallationBuildProductsLocation/Applications/Demo.app/Demo normal (in target 'Demo' from project 'Demo')
+    cd /Users/user/winios-shared/workspace
+
+GenerateDSYMFile /Users/user/Library/Developer/Xcode/DerivedData/Demo-abc/Build/Intermediates.noindex/ArchiveIntermediates/Demo/BuildProductsPath/Release-iphoneos/Demo.app.dSYM /Users/user/Library/Developer/Xcode/DerivedData/Demo-abc/Build/Intermediates.noindex/ArchiveIntermediates/Demo/InstallationBuildProductsLocation/Applications/Demo.app/Demo (in target 'Demo' from project 'Demo')
+    cd /Users/user/winios-shared/workspace
+
+CodeSign /Users/user/Library/Developer/Xcode/DerivedData/Demo-abc/Build/Intermediates.noindex/ArchiveIntermediates/Demo/InstallationBuildProductsLocation/Applications/Demo.app (in target 'Demo' from project 'Demo')
+    cd /Users/user/winios-shared/workspace
+    Signing Identity:     "Apple Development: Jane Doe (ABCDE12345)"
+    Provisioning Profile: "iOS Team Provisioning Profile: com.example.demo"
+
+Touch /Users/user/Library/Developer/Xcode/DerivedData/Demo-abc/Build/Intermediates.noindex/ArchiveIntermediates/Demo/InstallationBuildProductsLocation/Applications/Demo.app (in target 'Demo' from project 'Demo')
+    cd /Users/user/winios-shared/workspace
+
+** ARCHIVE SUCCEEDED **
+

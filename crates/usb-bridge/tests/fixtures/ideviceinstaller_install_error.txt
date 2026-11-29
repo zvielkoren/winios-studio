@@ -1,0 +1,8 @@
+Copying 'Runner.ipa' to device... DONE.
+Installing 'com.example.runner'
+Install: CreatingStagingDirectory (5%)
+Install: ExtractingPackage (15%)
+Install: InspectingPackage (20%)
+Install: PreflightingApplication (30%)
+Install: VerifyingApplication (40%)
+ERROR: Install failed. Got error "ApplicationVerificationFailed" with code 0xe8008015: Failed to verify code signature of /private/var/installd/Library/Caches/com.apple.mobile.installd.staging/temp.Ab12Cd/extracted/Payload/Runner.app : 0xe8008015 (A valid provisioning profile for this executable was not found.)

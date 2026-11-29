@@ -5,15 +5,75 @@
 //! environment-variable name only.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
 use crate::paths;
 
+pub mod migrate;
+mod validate;
+
+pub use migrate::{migrate_document, MigrationFn, MigrationReport, MIGRATIONS};
+pub use validate::{
+    ConfigIssue, IssueSeverity, EXPORT_METHODS, KNOWN_MACOS_VERSIONS, MIRROR_FPS_RANGE,
+    TELEMETRY_BUFFER_RANGE, UPDATE_INTERVAL_HOURS_RANGE, USB_POLL_MS_RANGE, VM_CPUS_RANGE,
+    VM_DISK_GB_RANGE, VM_DISK_GB_RECOMMENDED, VM_RAM_GB_RANGE, VM_RAM_GB_RECOMMENDED,
+};
+
 /// Current config schema version.
 pub const CONFIG_VERSION: u32 = 1;
+
+impl AppConfig {
+    /// Check semantic constraints (resource bounds, port ranges, URL shape,
+    /// non-empty names, signing consistency, ...). An empty result means the
+    /// config is fully valid; see [`AppConfig::has_errors`].
+    ///
+    /// ```
+    /// use winios_core::AppConfig;
+    /// let mut cfg = AppConfig::default();
+    /// assert!(!AppConfig::has_errors(&cfg.validate()));
+    /// cfg.vm.cpus = 0;
+    /// assert!(cfg.validate().iter().any(|i| i.field == "vm.cpus" && i.is_error()));
+    /// ```
+    pub fn validate(&self) -> Vec<ConfigIssue> {
+        validate::validate(self)
+    }
+
+    /// Whether any of `issues` is an error (warnings are ignored).
+    pub fn has_errors(issues: &[ConfigIssue]) -> bool {
+        issues.iter().any(ConfigIssue::is_error)
+    }
+
+    /// Serialize to pretty TOML (the on-disk format).
+    pub fn to_toml_string(&self) -> Result<String> {
+        toml::to_string_pretty(self).map_err(|e| CoreError::parse("config", e.to_string()))
+    }
+
+    /// Parse a TOML document, running schema migrations first. Missing keys and
+    /// sections take their defaults.
+    pub fn from_toml_str(text: &str) -> Result<Self> {
+        Self::from_toml_str_with_report(text).map(|(cfg, _)| cfg)
+    }
+
+    /// Like [`AppConfig::from_toml_str`], also reporting which migrations ran.
+    pub fn from_toml_str_with_report(text: &str) -> Result<(Self, MigrationReport)> {
+        let mut doc: toml::Table =
+            toml::from_str(text).map_err(|e| CoreError::parse("config", e.to_string()))?;
+        let report = migrate_document(&mut doc)?;
+        let cfg = if report.migrated() {
+            toml::Value::Table(doc)
+                .try_into::<AppConfig>()
+                .map_err(|e| CoreError::parse("config", e.to_string()))?
+        } else {
+            // Re-parse from text for precise (line/column) error messages.
+            toml::from_str::<AppConfig>(text)
+                .map_err(|e| CoreError::parse("config", e.to_string()))?
+        };
+        Ok((cfg, report))
+    }
+}
 
 /// Root configuration document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -27,6 +87,7 @@ pub struct AppConfig {
     pub usb: UsbConfig,
     pub telemetry: TelemetryConfig,
     pub mirror: MirrorConfig,
+    pub updates: UpdateConfig,
 }
 
 impl Default for AppConfig {
@@ -40,6 +101,7 @@ impl Default for AppConfig {
             usb: UsbConfig::default(),
             telemetry: TelemetryConfig::default(),
             mirror: MirrorConfig::default(),
+            updates: UpdateConfig::default(),
         }
     }
 }
@@ -242,7 +304,8 @@ pub struct MirrorConfig {
     pub backend: VideoBackend,
     /// WebDriverAgent base URL (forwarded via iproxy).
     pub wda_url: String,
-    /// Local TCP port where the capture helper publishes frames.
+    /// Local port where the capture helper publishes frames
+    /// (UDP RTP for UxPlay, TCP Annex-B for QuickTime USB).
     pub video_port: u16,
     pub target_fps: u32,
 }
@@ -258,35 +321,201 @@ impl Default for MirrorConfig {
     }
 }
 
+/// Release channel used by the update check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateChannel {
+    /// Only published, non-prerelease GitHub releases.
+    #[default]
+    Stable,
+    /// Also consider prereleases (`-beta.1`, `-rc.2`, ...).
+    Prerelease,
+}
+
+/// Update-check settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UpdateConfig {
+    /// Check for a new release when the desktop app starts.
+    pub check_on_startup: bool,
+    /// Minimum hours between automatic checks.
+    pub check_interval_hours: u32,
+    pub channel: UpdateChannel,
+    /// GitHub repository publishing releases, as `owner/name`.
+    pub repository: String,
+    /// GitHub REST API base URL (override for GitHub Enterprise or tests).
+    pub api_base_url: String,
+    /// A version the user chose to skip (no automatic prompt for it).
+    pub skipped_version: Option<String>,
+}
+
+impl Default for UpdateConfig {
+    fn default() -> Self {
+        Self {
+            check_on_startup: true,
+            check_interval_hours: 24,
+            channel: UpdateChannel::default(),
+            repository: "zvielkoren/winios-studio".into(),
+            api_base_url: "https://api.github.com".into(),
+            skipped_version: None,
+        }
+    }
+}
+
 /// Thread-safe handle to a config file on disk.
+///
+/// Clones share the same in-memory config. All methods are synchronous and do
+/// small blocking file IO; from async code call them at startup or wrap them in
+/// `tokio::task::spawn_blocking` if they sit on a hot path.
 #[derive(Debug, Clone)]
 pub struct ConfigManager {
     path: PathBuf,
     inner: Arc<RwLock<AppConfig>>,
+    /// Serializes writes to the file across clones.
+    save_lock: Arc<Mutex<()>>,
+}
+
+fn config_err(path: &Path, err: impl std::fmt::Display) -> CoreError {
+    CoreError::Config {
+        path: path.to_path_buf(),
+        detail: err.to_string(),
+    }
+}
+
+/// Read + migrate + parse a config file. Returns `None` if it does not exist.
+fn read_config_file(path: &Path) -> Result<Option<(AppConfig, MigrationReport)>> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(config_err(path, e)),
+    };
+    // Tolerate a UTF-8 BOM written by Notepad.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    AppConfig::from_toml_str_with_report(text)
+        .map(Some)
+        .map_err(|e| match e {
+            CoreError::Parse { detail, .. } => config_err(path, detail),
+            other => other,
+        })
+}
+
+/// Atomically write `text` to `path`: write a uniquely named sibling temp file,
+/// flush it to disk, then rename it over the target.
+fn write_atomic(path: &Path, text: &str) -> Result<()> {
+    use std::io::Write;
+
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).map_err(|e| config_err(path, e))?;
+    }
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "config.toml".into());
+    let tmp = path.with_file_name(format!(
+        ".{file_name}.{}.tmp",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let result = (|| -> std::io::Result<()> {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, path)
+    })();
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(config_err(path, e));
+    }
+    Ok(())
 }
 
 impl ConfigManager {
-    /// Load from the default location, creating defaults if the file is missing.
+    fn from_parts(path: PathBuf, config: AppConfig) -> Self {
+        Self {
+            path,
+            inner: Arc::new(RwLock::new(config)),
+            save_lock: Arc::new(Mutex::new(())),
+        }
+    }
+
+    /// An in-memory manager for `config` that will save to `path` (nothing is
+    /// read or written until [`ConfigManager::save`]).
+    pub fn with_config(path: impl Into<PathBuf>, config: AppConfig) -> Self {
+        Self::from_parts(path.into(), config)
+    }
+
+    /// Load from the default location, using defaults if the file is missing
+    /// (nothing is written; see [`ConfigManager::load_or_init`]).
     pub fn load_default() -> Result<Self> {
         Self::load_from(paths::config_file()?)
     }
 
-    /// Load from `path`, using defaults if the file does not exist.
+    /// Load from `path`, using defaults if the file does not exist. Older schema
+    /// versions are migrated in memory (not written back).
     pub fn load_from(path: impl Into<PathBuf>) -> Result<Self> {
         let path = path.into();
-        let config = if path.exists() {
-            let text = std::fs::read_to_string(&path)?;
-            toml::from_str::<AppConfig>(&text).map_err(|e| CoreError::Config {
-                path: path.clone(),
-                detail: e.to_string(),
-            })?
-        } else {
-            AppConfig::default()
-        };
-        Ok(Self {
-            path,
-            inner: Arc::new(RwLock::new(config)),
-        })
+        let config = read_config_file(&path)?
+            .map(|(cfg, _)| cfg)
+            .unwrap_or_default();
+        Ok(Self::from_parts(path, config))
+    }
+
+    /// Load from the default location (`%APPDATA%\WinIOS-Studio\config.toml`),
+    /// writing defaults on first run. See [`ConfigManager::load_or_init_at`].
+    #[tracing::instrument(level = "debug")]
+    pub fn load_or_init() -> Result<Self> {
+        Self::load_or_init_at(paths::config_file()?)
+    }
+
+    /// Load from `path`; if it does not exist, write the defaults there first.
+    /// If the file used an older schema, it is migrated and rewritten, keeping
+    /// the original as `<stem>.v<old>.bak` (e.g. `config.v1.bak`) next to it.
+    pub fn load_or_init_at(path: impl Into<PathBuf>) -> Result<Self> {
+        let path = path.into();
+        match read_config_file(&path)? {
+            None => {
+                tracing::info!(path = %path.display(), "writing default configuration");
+                let mgr = Self::from_parts(path, AppConfig::default());
+                mgr.save()?;
+                Ok(mgr)
+            }
+            Some((cfg, report)) => {
+                let mgr = Self::from_parts(path, cfg);
+                if report.migrated() {
+                    let backup = mgr.path.with_extension(format!("v{}.bak", report.from));
+                    std::fs::copy(&mgr.path, &backup).map_err(|e| config_err(&backup, e))?;
+                    tracing::info!(
+                        from = report.from,
+                        to = report.to,
+                        backup = %backup.display(),
+                        "rewriting migrated configuration"
+                    );
+                    mgr.save()?;
+                }
+                Ok(mgr)
+            }
+        }
+    }
+
+    /// Re-read the file from disk, replacing the in-memory config (defaults if
+    /// the file has been deleted).
+    pub fn reload(&self) -> Result<AppConfig> {
+        let cfg = read_config_file(&self.path)?
+            .map(|(cfg, _)| cfg)
+            .unwrap_or_default();
+        {
+            let mut g = match self.inner.write() {
+                Ok(g) => g,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            *g = cfg.clone();
+        }
+        Ok(cfg)
+    }
+
+    /// Validate the current config (see [`AppConfig::validate`]).
+    pub fn validate(&self) -> Vec<ConfigIssue> {
+        self.get().validate()
     }
 
     /// Path of the backing file.
@@ -314,26 +543,33 @@ impl ConfigManager {
         self.save()
     }
 
-    /// Mutate the config in place and persist it.
+    /// Mutate the config in place and persist it. The closure runs under the
+    /// write lock, so concurrent updates never lose each other's changes.
     pub fn update<F: FnOnce(&mut AppConfig)>(&self, f: F) -> Result<()> {
-        let mut cfg = self.get();
-        f(&mut cfg);
-        self.set(cfg)
+        {
+            let mut g = match self.inner.write() {
+                Ok(g) => g,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            f(&mut g);
+        }
+        self.save()
     }
 
-    /// Atomically write the config to disk (write temp file, then rename).
+    /// Atomically write the config to disk (unique temp file + fsync + rename),
+    /// serialized across clones of this manager.
     pub fn save(&self) -> Result<()> {
+        let _guard = match self.save_lock.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        // Snapshot under the save lock so the newest config always wins.
         let cfg = self.get();
-        let text = toml::to_string_pretty(&cfg).map_err(|e| CoreError::Config {
-            path: self.path.clone(),
-            detail: e.to_string(),
-        })?;
-        if let Some(parent) = self.path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let tmp = self.path.with_extension("toml.tmp");
-        std::fs::write(&tmp, text)?;
-        std::fs::rename(&tmp, &self.path)?;
+        let text = cfg
+            .to_toml_string()
+            .map_err(|e| config_err(&self.path, e))?;
+        write_atomic(&self.path, &text)?;
+        tracing::debug!(path = %self.path.display(), "configuration saved");
         Ok(())
     }
 }

@@ -7,3 +7,9 @@
 *.mobileprovision
 .env
 .claude/settings.local.json
+
+# Tauri generated
+/src-tauri/gen/schemas
+
+/.claude/worktrees
+/.claude/settings.local.json

@@ -1,0 +1,10 @@
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -exportArchive -archivePath /Users/user/winios-shared/workspace/build/winios/Demo.xcarchive -exportPath /Users/user/winios-shared/workspace/build/winios/export -exportOptionsPlist /Users/user/winios-shared/workspace/build/winios/ExportOptions.plist
+
+User defaults from command line:
+    IDEPackageSupportUseBuiltinSCM = YES
+
+2026-11-28 10:14:22.481 xcodebuild[4123:98765] [MT] IDEDistribution: -[IDEDistributionLogging _createLoggingBundleAtPath:]: Created bundle at path "/var/folders/xy/T/Demo_2026-11-28_10-14-22.480.xcdistributionlogs".
+Exported Demo to: /Users/user/winios-shared/workspace/build/winios/export
+** EXPORT SUCCEEDED **
+

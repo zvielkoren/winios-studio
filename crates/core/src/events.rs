@@ -415,11 +415,28 @@ pub enum HardwareButton {
 /// Touch gesture sent from the desktop canvas, in **device points**
 /// (already scaled from canvas pixels by the UI).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum TouchGesture {
-    Tap { x: f64, y: f64 },
-    LongPress { x: f64, y: f64, duration_ms: u64 },
-    Swipe { from_x: f64, from_y: f64, to_x: f64, to_y: f64, duration_ms: u64 },
+    Tap {
+        x: f64,
+        y: f64,
+    },
+    LongPress {
+        x: f64,
+        y: f64,
+        duration_ms: u64,
+    },
+    Swipe {
+        from_x: f64,
+        from_y: f64,
+        to_x: f64,
+        to_y: f64,
+        duration_ms: u64,
+    },
 }
 
 // ---------------------------------------------------------------------------
@@ -444,3 +461,5 @@ pub struct Notification {
     pub title: String,
     pub message: String,
 }
+
+mod helpers;

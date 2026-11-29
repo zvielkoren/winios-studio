@@ -1,0 +1,26 @@
+ActivationState: Activated
+ActivationStateAcknowledged: true
+BasebandActivationTicketVersion: V2
+BasebandCertId: 2315222105
+BasebandStatus: BBInfoAvailable
+BuildVersion: 21F90
+CPUArchitecture: arm64e
+DeviceClass: iPhone
+DeviceColor: 1
+DeviceName: Zvi's iPhone
+DieID: 1234567890123456789
+HardwareModel: D73AP
+NonVolatileRAM:
+ auto-boot: dHJ1ZQ==
+ backlight-level: MTUyNw==
+ boot-args:
+PasswordProtected: true
+ProductName: iPhone OS
+ProductType: iPhone15,2
+ProductVersion: 17.5.1
+ProtocolVersion: 2
+SerialNumber: F2LXK0ABCD12
+SoftwareBehavior: AAAAAAAAAAAAAAAAAAAAAA==
+TimeZone: Asia/Jerusalem
+UniqueChipID: 1234567890123
+UniqueDeviceID: 00008110-001A2B3C0E12801E

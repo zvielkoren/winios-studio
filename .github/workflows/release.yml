@@ -1,0 +1,92 @@
+name: Release
+
+# Push a tag like `v0.2.0` (matching the workspace version in Cargo.toml) to
+# build the Windows installers + CLI archive and publish a GitHub Release.
+# The in-app / `winios update` checker reads these releases and verifies the
+# installer against SHA256SUMS.txt before launching it.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build, e.g. v0.2.0"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build installers & publish
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Check tag matches workspace version
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ("v$version" -ne $env:TAG) { throw "Tag $env:TAG does not match Cargo.toml version $version" }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install UI dependencies
+        run: npm ci
+        working-directory: ui
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Build installers (NSIS + MSI)
+        run: npm run tauri -- build
+        working-directory: ui
+
+      - name: Build CLI
+        run: cargo build --release -p winios-cli
+
+      - name: Collect release assets
+        shell: pwsh
+        run: |
+          $out = New-Item -ItemType Directory -Force dist-release
+          Copy-Item target/release/bundle/nsis/*.exe $out
+          Copy-Item target/release/bundle/msi/*.msi $out
+          $cli = New-Item -ItemType Directory -Force cli-staging
+          Copy-Item target/release/winios.exe, LICENSE, README.md $cli
+          Compress-Archive -Path "$cli/*" -DestinationPath "$out/winios-cli-$env:VERSION-x86_64-pc-windows-msvc.zip"
+          Push-Location $out
+          Get-ChildItem -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content -Encoding utf8NoBOM SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+          Pop-Location
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = @(Get-ChildItem dist-release -File | ForEach-Object FullName)
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG @files --clobber
+          } else {
+            $extra = @('--title', "WinIOS Studio $env:VERSION", '--generate-notes')
+            if ($env:TAG -match '-') { $extra += '--prerelease' }
+            gh release create $env:TAG @files @extra
+          }

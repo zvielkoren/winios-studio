@@ -1,0 +1,40 @@
+{
+  "Devices": [
+    {
+      "BusId": "1-3",
+      "ClientIPAddress": null,
+      "Description": "Logitech USB Input Device, USB Input Device",
+      "InstanceId": "USB\\VID_046D&PID_C52B\\5&2F1B3A4C&0&3",
+      "IsForced": false,
+      "PersistedGuid": null,
+      "StubInstanceId": null
+    },
+    {
+      "BusId": "2-4",
+      "ClientIPAddress": null,
+      "Description": "Apple Mobile Device USB Composite Device",
+      "InstanceId": "USB\\VID_05AC&PID_12A8\\00008110001A2B3C0E12801E",
+      "IsForced": false,
+      "PersistedGuid": "c3b2f1e0-5a1d-4f6b-9a77-1b2c3d4e5f60",
+      "StubInstanceId": null
+    },
+    {
+      "BusId": "4-2",
+      "ClientIPAddress": "172.29.112.5",
+      "Description": "Apple Mobile Device USB Composite Device",
+      "InstanceId": "USB\\VID_05AC&PID_12A8\\00008030000C1D2E3F40802E",
+      "IsForced": false,
+      "PersistedGuid": "0d9e8f7a-6b5c-4d3e-2f1a-0b9c8d7e6f5a",
+      "StubInstanceId": "USB\\Vid_80EE&Pid_CAFE\\00008030000C1D2E3F40802E"
+    },
+    {
+      "BusId": null,
+      "ClientIPAddress": null,
+      "Description": "Old persisted device",
+      "InstanceId": "USB\\VID_1234&PID_5678\\ABC",
+      "IsForced": true,
+      "PersistedGuid": "11111111-2222-3333-4444-555555555555",
+      "StubInstanceId": null
+    }
+  ]
+}

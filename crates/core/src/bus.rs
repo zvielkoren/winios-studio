@@ -28,7 +28,17 @@ impl EventBus {
         let _ = self.tx.send(event);
     }
 
+    /// Publish any payload convertible into an [`AppEvent`]
+    /// (e.g. `bus.emit(DoctorCheck::pass(..))`). Returns the number of
+    /// subscribers that received it (0 if nobody is listening).
+    pub fn emit(&self, event: impl Into<AppEvent>) -> usize {
+        self.tx.send(event.into()).unwrap_or(0)
+    }
+
     /// Subscribe to all events published from now on.
+    ///
+    /// A slow subscriber that falls more than the bus capacity behind receives
+    /// `RecvError::Lagged(n)` and then continues with the newest events.
     pub fn subscribe(&self) -> broadcast::Receiver<AppEvent> {
         self.tx.subscribe()
     }

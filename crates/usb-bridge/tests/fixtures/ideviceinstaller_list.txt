@@ -1,0 +1,5 @@
+CFBundleIdentifier, CFBundleShortVersionString, CFBundleDisplayName
+com.example.runner, "1.4.2", "Runner"
+com.spotify.client, "8.9.42", "Spotify"
+net.whatsapp.WhatsApp, "24.10.79", "WhatsApp"
+com.acme.tools, "2.0", "Acme, Tools & More"

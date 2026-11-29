@@ -9,6 +9,7 @@ members = [
     "crates/usb-bridge",
     "crates/telemetry",
     "crates/mirror-engine",
+    "crates/updater",
     "crates/cli",
     "src-tauri",
 ]
@@ -21,6 +22,7 @@ default-members = [
     "crates/usb-bridge",
     "crates/telemetry",
     "crates/mirror-engine",
+    "crates/updater",
     "crates/cli",
     "src-tauri",
 ]
@@ -30,7 +32,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.80"
 license = "MIT"
-repository = "https://github.com/winios-studio/winios-studio"
+repository = "https://github.com/zvielkoren/winios-studio"
 authors = ["WinIOS Studio Contributors"]
 
 [workspace.dependencies]
@@ -43,6 +45,7 @@ winios-signer = { path = "crates/signer" }
 winios-usb-bridge = { path = "crates/usb-bridge" }
 winios-telemetry = { path = "crates/telemetry" }
 winios-mirror-engine = { path = "crates/mirror-engine" }
+winios-updater = { path = "crates/updater" }
 
 # async runtime & utilities
 tokio = { version = "1.40", features = ["full"] }
@@ -72,6 +75,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 url = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
 sha2 = "0.10"
+semver = "1"
 hex = "0.4"
 
 # CLI

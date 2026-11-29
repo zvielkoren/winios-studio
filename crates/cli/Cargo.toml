@@ -8,6 +8,10 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[lib]
+name = "winios_cli"
+path = "src/lib.rs"
+
 [[bin]]
 name = "winios"
 path = "src/main.rs"
@@ -21,6 +25,7 @@ winios-signer = { workspace = true }
 winios-usb-bridge = { workspace = true }
 winios-telemetry = { workspace = true }
 winios-mirror-engine = { workspace = true }
+winios-updater = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
 anyhow = { workspace = true }
@@ -32,6 +37,8 @@ tracing-subscriber = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
+regex = { workspace = true }
+toml = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

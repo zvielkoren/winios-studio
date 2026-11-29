@@ -8,11 +8,29 @@
 //!
 //! * [`Doctor::new`] / [`Doctor::run_all`]
 //! * [`Installer::new`] / [`Installer::install_missing`]
+//!
+//! Additional public items:
+//!
+//! * [`checks`] — stable check ids ([`checks::ids`]) and pure parsers for every
+//!   probed tool's output.
+//! * [`manifest`] — data-driven winget packages and release downloads.
+//! * [`Installer::plan`] / [`InstallAction`] — dry-run planning of fixes.
+//! * [`download`] — streaming, checksum-verified downloads and safe zip extraction.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 use std::path::PathBuf;
 
 use winios_core::{CoreError, DoctorCheck, EventBus, SharedRunner};
+
+pub mod checks;
+mod doctor;
+pub mod download;
+mod installer;
+pub mod manifest;
+
+pub use doctor::{check_name, FEATURES_SCRIPT, VIRTUALIZATION_SCRIPT};
+pub use installer::{winget_codes, InstallAction, IS_ELEVATED_SCRIPT, WSL_INSTALL_COMMAND};
+pub use manifest::{DownloadAsset, WingetPackage};
 
 /// Errors from the bootstrap crate.
 #[derive(Debug, thiserror::Error)]
@@ -23,6 +41,25 @@ pub enum BootstrapError {
     InstallFailed { component: String, detail: String },
     #[error("this operation requires administrator privileges: {0}")]
     RequiresElevation(String),
+    /// HTTP transport error while downloading a release archive.
+    #[error("HTTP error: {0}")]
+    Http(#[from] reqwest::Error),
+    /// Local filesystem error (bin directory, staging files).
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    /// The server answered but the download could not be completed.
+    #[error("download of {url} failed: {detail}")]
+    Download { url: String, detail: String },
+    /// The downloaded archive does not match the manifest's SHA-256.
+    #[error("checksum mismatch for {url}: expected {expected}, got {actual}")]
+    ChecksumMismatch {
+        url: String,
+        expected: String,
+        actual: String,
+    },
+    /// The archive is corrupt or unsafe to extract.
+    #[error("invalid archive: {0}")]
+    Archive(String),
 }
 
 /// Result alias for this crate.
@@ -45,6 +82,8 @@ pub struct Doctor {
     runner: SharedRunner,
     bin_dir: PathBuf,
     bus: Option<EventBus>,
+    /// Preferred WSL distro for Linux-side checks (see [`Doctor::with_wsl_distro`]).
+    wsl_distro: Option<String>,
 }
 
 impl Doctor {
@@ -54,15 +93,19 @@ impl Doctor {
             runner,
             bin_dir,
             bus,
+            wsl_distro: None,
         }
     }
 
     /// Run every check (virtualization, WSL2, Docker, usbipd-win, libimobiledevice, ...).
     /// Never fails: problems are reported as [`winios_core::CheckStatus::Fail`] entries.
     /// Each result is also published as `AppEvent::DoctorCheck` when a bus is set.
+    ///
+    /// Results are returned in the order of [`checks::ids::ALL`]; independent
+    /// checks run concurrently.
+    #[tracing::instrument(skip(self))]
     pub async fn run_all(&self) -> Vec<DoctorCheck> {
-        let _ = (&self.runner, &self.bin_dir, &self.bus);
-        Vec::new()
+        self.run_all_impl().await
     }
 }
 
@@ -72,6 +115,12 @@ pub struct Installer {
     runner: SharedRunner,
     bin_dir: PathBuf,
     bus: Option<EventBus>,
+    /// Base URL release-archive paths are appended to.
+    download_base: String,
+    /// Download table (defaults to [`manifest::DOWNLOADS`]).
+    downloads: Vec<DownloadAsset>,
+    /// Optional preconfigured HTTP client.
+    http: Option<reqwest::Client>,
 }
 
 impl Installer {
@@ -81,13 +130,21 @@ impl Installer {
             runner,
             bin_dir,
             bus,
+            download_base: manifest::DEFAULT_DOWNLOAD_BASE.to_string(),
+            downloads: manifest::DOWNLOADS.to_vec(),
+            http: None,
         }
     }
 
     /// Attempt to fix every failing, `auto_fixable` check. Publishes
     /// `AppEvent::InstallProgress` events.
+    ///
+    /// Each attempted check yields one [`InstallOutcome`]; individual failures
+    /// (including steps that need an elevated shell, reported as
+    /// `installed: false, message: "run as administrator: …"`) are outcomes, not
+    /// errors. Privileges are never escalated silently.
+    #[tracing::instrument(skip(self, checks), fields(checks = checks.len()))]
     pub async fn install_missing(&self, checks: &[DoctorCheck]) -> Result<Vec<InstallOutcome>> {
-        let _ = (&self.runner, &self.bin_dir, &self.bus, checks);
-        Err(CoreError::NotImplemented("Installer::install_missing").into())
+        self.install_missing_impl(checks).await
     }
 }

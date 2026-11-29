@@ -1,0 +1,34 @@
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -workspace Demo.xcworkspace -scheme Demo -configuration Release -archivePath /Users/user/winios-shared/workspace/build/winios/Demo.xcarchive archive
+
+CompileSwift normal arm64 /Users/user/winios-shared/workspace/Demo/DemoApp.swift (in target 'Demo' from project 'Demo')
+    cd /Users/user/winios-shared/workspace
+
+CompileSwift normal arm64 /Users/user/winios-shared/workspace/Demo/ContentView.swift (in target 'Demo' from project 'Demo')
+    cd /Users/user/winios-shared/workspace
+/Users/user/winios-shared/workspace/Demo/ContentView.swift:17:9: error: cannot find 'undefinedSymbol' in scope
+        undefinedSymbol()
+        ^~~~~~~~~~~~~~~
+/Users/user/winios-shared/workspace/Demo/ContentView.swift:23:14: warning: 'foregroundColor' was deprecated in iOS 17.0: renamed to 'foregroundStyle(_:)'
+            .foregroundColor(.blue)
+             ^
+/Users/user/winios-shared/workspace/Demo/ContentView.swift:23:14: note: use 'foregroundStyle(_:)' instead
+            .foregroundColor(.blue)
+             ^~~~~~~~~~~~~~~
+
+Ld /Users/user/Library/Developer/Xcode/DerivedData/Demo-abc/Build/Intermediates.noindex/ArchiveIntermediates/Demo/BuildProductsPath/Release-iphoneos/Helper.framework/Helper normal (in target 'Helper' from project 'Demo')
+    cd /Users/user/winios-shared/workspace
+ld: library not found for -lPods-Demo
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
+
+error: No profiles for 'com.example.demo' were found: Xcode couldn't find any iOS App Development provisioning profiles matching 'com.example.demo'. (in target 'Demo' from project 'Demo')
+
+/Users/user/winios-shared/workspace/Demo/ContentView.swift:17:9: error: cannot find 'undefinedSymbol' in scope
+
+** ARCHIVE FAILED **
+
+
+The following build commands failed:
+	SwiftCompile normal arm64 Compiling\ ContentView.swift /Users/user/winios-shared/workspace/Demo/ContentView.swift (in target 'Demo' from project 'Demo')
+	Ld /Users/user/Library/Developer/Xcode/DerivedData/Demo-abc/Build/Intermediates.noindex/ArchiveIntermediates/Demo/BuildProductsPath/Release-iphoneos/Helper.framework/Helper normal (in target 'Helper' from project 'Demo')
+(2 failures)

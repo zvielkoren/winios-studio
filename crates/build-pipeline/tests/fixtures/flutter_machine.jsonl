@@ -1,0 +1,12 @@
+Launching lib/main.dart on Jane's iPhone in debug mode...
+[{"event":"daemon.connected","params":{"version":"0.6.1","pid":71234}}]
+[{"event":"app.start","params":{"appId":"5b7a1c2e-1111-4a2b-9c3d-abcdef012345","deviceId":"00008110-001A2B3C4D5E801E","directory":"/Users/user/winios-shared/workspace","supportsRestart":true,"launchMode":"run","mode":"debug"}}]
+[{"event":"app.progress","params":{"appId":"5b7a1c2e-1111-4a2b-9c3d-abcdef012345","id":"0","progressId":null,"message":"Running Xcode build...","finished":false}}]
+[{"event":"app.progress","params":{"appId":"5b7a1c2e-1111-4a2b-9c3d-abcdef012345","id":"0","progressId":null,"message":"Xcode build done.","finished":true}}]
+[{"event":"app.debugPort","params":{"appId":"5b7a1c2e-1111-4a2b-9c3d-abcdef012345","port":52345,"wsUri":"ws://127.0.0.1:52345/abcDEF=/ws","baseUri":"file:///private/var/containers/Bundle/Application/X/Runner.app/"}}]
+[{"event":"app.started","params":{"appId":"5b7a1c2e-1111-4a2b-9c3d-abcdef012345"}}]
+[{"event":"app.log","params":{"appId":"5b7a1c2e-1111-4a2b-9c3d-abcdef012345","log":"flutter: Hello from WinIOS"}}]
+[{"event":"daemon.logMessage","params":{"level":"status","message":"Syncing files to device Jane's iPhone..."}}]
+[{"id":1,"result":{"code":0,"message":"Reloaded 1 of 512 libraries in 412ms."}}]
+[{"id":2,"error":"app 'bogus' not found"}]
+[{"event":"app.stop","params":{"appId":"5b7a1c2e-1111-4a2b-9c3d-abcdef012345"}}]

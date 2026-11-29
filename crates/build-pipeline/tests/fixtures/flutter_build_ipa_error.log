@@ -1,0 +1,21 @@
+Archiving com.example.winiosDemo...
+Automatically signing iOS for device deployment using specified development team in Xcode project: ABCDE12345
+Running pod install...                                           1,987ms
+Running Xcode build...
+lib/main.dart:42:13: Error: The method 'fooBar' isn't defined for the class '_HomeState'.
+ - '_HomeState' is from 'package:winios_demo/main.dart' ('lib/main.dart').
+Try correcting the name to the name of an existing method, or defining a method named 'fooBar'.
+    fooBar();
+    ^^^^^^
+Target kernel_snapshot_program failed: Exception
+Failed to package /Users/user/winios-shared/workspace.
+Command PhaseScriptExecution failed with a nonzero exit code
+note: Run script build phase 'Run Script' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked. (in target 'Runner' from project 'Runner')
+Xcode archive done.                                         31.4s
+Failed to build iOS app
+Swift Compiler Error (Xcode): Cannot find 'FlutterPluginRegistrant' in scope
+/Users/user/winios-shared/workspace/ios/Runner/AppDelegate.swift:11:5
+
+Error (Xcode): Linker command failed with exit code 1 (use -v to see invocation)
+
+Encountered error while archiving for device.
