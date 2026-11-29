@@ -290,11 +290,15 @@ impl Default for TelemetryConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum VideoBackend {
-    #[default]
+    /// AirPlay receiver (`uxplay`), smooth H.264 video over Wi-Fi.
     UxPlay,
     QuickTimeUsb,
     /// Poll WebDriverAgent screenshots (slow fallback, always available).
     WdaScreenshot,
+    /// Poll `idevicescreenshot` over USB (libimobiledevice). Nothing extra to
+    /// install, a few frames per second; needs the developer disk image mounted.
+    #[default]
+    UsbScreenshot,
 }
 
 /// Screen mirror settings.
@@ -305,7 +309,8 @@ pub struct MirrorConfig {
     /// WebDriverAgent base URL (forwarded via iproxy).
     pub wda_url: String,
     /// Local port where the capture helper publishes frames
-    /// (UDP RTP for UxPlay, TCP Annex-B for QuickTime USB).
+    /// (UDP RTP for UxPlay, TCP Annex-B for QuickTime USB; unused by the
+    /// screenshot backends).
     pub video_port: u16,
     pub target_fps: u32,
 }

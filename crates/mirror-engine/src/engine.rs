@@ -1,6 +1,7 @@
 //! [`MirrorEngine`]: capture session lifecycle, frame fan-out and status reporting.
 
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -14,6 +15,7 @@ use winios_core::{
 
 use crate::capture::{self, CaptureCommands, HelperMonitor, TemplateVars};
 use crate::fps::FpsCounter;
+use crate::usb::{self, UsbScreenshotter};
 use crate::wda::WdaClient;
 use crate::{FrameFormat, MirrorError, Result, VideoFrame};
 
@@ -244,6 +246,11 @@ enum Backend {
         client: WdaClient,
         interval: Duration,
     },
+    Usb {
+        shooter: UsbScreenshotter,
+        first: Vec<u8>,
+        interval: Duration,
+    },
 }
 
 impl Backend {
@@ -257,6 +264,11 @@ impl Backend {
                 capture::run_annexb(stream, &mut helper, sink).await
             }
             Backend::Wda { client, interval } => capture::run_wda(&client, interval, sink).await,
+            Backend::Usb {
+                shooter,
+                first,
+                interval,
+            } => usb::run_usb(&shooter, first, interval, sink).await,
         }
     }
 }
@@ -321,6 +333,8 @@ pub struct MirrorEngine {
     frames: broadcast::Sender<Arc<VideoFrame>>,
     wda: WdaClient,
     commands: CaptureCommands,
+    screenshot_path: PathBuf,
+    ddi_root: Option<PathBuf>,
     status: StatusHandle,
     session: Arc<tokio::sync::Mutex<Option<Session>>>,
 }
@@ -338,6 +352,9 @@ impl MirrorEngine {
             frames,
             wda,
             commands: CaptureCommands::default(),
+            screenshot_path: std::env::temp_dir()
+                .join(format!("winios-mirror-{}.png", std::process::id())),
+            ddi_root: winios_core::paths::ddi_dir().ok(),
             status,
             session: Arc::new(tokio::sync::Mutex::new(None)),
         }
@@ -346,6 +363,20 @@ impl MirrorEngine {
     /// Override the external helper commands (see [`CaptureCommands`]).
     pub fn with_capture_commands(mut self, commands: CaptureCommands) -> Self {
         self.commands = commands;
+        self
+    }
+
+    /// Override where `UsbScreenshot` asks `idevicescreenshot` to write each
+    /// frame (default: a per-process file in the temp folder).
+    pub fn with_screenshot_path(mut self, path: impl Into<PathBuf>) -> Self {
+        self.screenshot_path = path.into();
+        self
+    }
+
+    /// Override the folder holding per-iOS-version developer disk images
+    /// (default: [`winios_core::paths::ddi_dir`]).
+    pub fn with_ddi_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.ddi_root = Some(dir.into());
         self
     }
 
@@ -470,6 +501,20 @@ impl MirrorEngine {
                     helper: HelperMonitor::new(self.commands.quicktime.program.clone(), stream),
                 })
             }
+            VideoBackend::UsbScreenshot => {
+                let shooter = UsbScreenshotter {
+                    runner: self.runner.clone(),
+                    udid: vars.udid.clone(),
+                    path: self.screenshot_path.clone(),
+                    ddi_root: self.ddi_root.clone(),
+                };
+                let first = shooter.probe().await?;
+                Ok(Backend::Usb {
+                    shooter,
+                    first,
+                    interval: usb::usb_screenshot_interval(self.config.target_fps),
+                })
+            }
             VideoBackend::WdaScreenshot => {
                 if !self.wda.is_ready().await {
                     return Err(MirrorError::Wda(format!(
@@ -491,5 +536,6 @@ fn backend_name(backend: VideoBackend) -> &'static str {
         VideoBackend::UxPlay => "UxPlay",
         VideoBackend::QuickTimeUsb => "QuickTime USB",
         VideoBackend::WdaScreenshot => "WebDriverAgent screenshot",
+        VideoBackend::UsbScreenshot => "USB screenshot",
     }
 }

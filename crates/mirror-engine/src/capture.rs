@@ -5,6 +5,7 @@
 //! | `UxPlay` | `uxplay` (AirPlay receiver, runs natively on Windows) | RTP/H.264 over UDP to `127.0.0.1:<video_port>` |
 //! | `QuickTimeUsb` | `qvh` inside WSL2 (where usbipd attached the iPhone) | raw Annex-B H.264 served on TCP `<video_port>` |
 //! | `WdaScreenshot` | none (WebDriverAgent over iproxy) | PNG screenshots polled over HTTP |
+//! | `UsbScreenshot` | `idevicescreenshot` (see [`crate::usb`]) | PNG file per frame, polled over USB |
 //!
 //! ## UxPlay flags (default [`CaptureCommands::uxplay`])
 //!

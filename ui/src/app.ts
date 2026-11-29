@@ -22,7 +22,7 @@ import type { AppConfig, AppEvent, SyslogEntry } from "./types";
 
 export async function mountApp(root: HTMLElement, backend: Backend): Promise<void> {
   const toasts = new Toasts();
-  const nav: AppContext["nav"] = { settings: () => {}, doctor: () => {}, setup: () => {} };
+  const nav: AppContext["nav"] = { settings: () => {}, doctor: () => {}, setup: () => {}, useUsbMirror: () => {} };
   const ctx: AppContext = {
     backend,
     store: new Store(initialState()),
@@ -60,6 +60,17 @@ export async function mountApp(root: HTMLElement, backend: Backend): Promise<voi
   nav.doctor = () => doctor.open();
   const wizard = new SetupWizard(ctx);
   nav.setup = () => void wizard.open();
+  nav.useUsbMirror = () =>
+    void (async () => {
+      const cfg = ctx.config ?? (await ctx.run("Load settings", () => backend.invoke("get_config", {})));
+      if (!cfg) return;
+      const next: AppConfig = { ...cfg, mirror: { ...cfg.mirror, backend: "usbScreenshot" } };
+      const saved = await ctx.run("Save settings", () => backend.invoke("save_config", { config: next }));
+      if (!saved) return;
+      applyConfig(saved);
+      toasts.show("info", "Mirror backend: USB screenshots", "Change it any time in Settings → Mirror.");
+      await mirror.start();
+    })();
   const actions = new ActionsPanel(ctx, {
     openDoctor: () => doctor.open(),
     openSettings: () => void settings.open(),

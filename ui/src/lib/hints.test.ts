@@ -3,10 +3,21 @@ import { defaultConfig } from "../mock";
 import { hintFor, missingBinary } from "./hints";
 
 describe("error hints", () => {
-  it("explains a missing UxPlay with a settings action", () => {
+  it("offers USB mirroring when UxPlay is missing", () => {
     const h = hintFor({ kind: "binaryNotFound", message: "required binary `uxplay` was not found on PATH or in the WinIOS bin directory" }, null);
     expect(h?.title).toBe("UxPlay is not installed");
+    expect(h?.action).toEqual({ label: "Use USB mirroring", target: "useUsbMirror" });
+  });
+
+  it("turns USB screenshot failures into a settings hint", () => {
+    const h = hintFor(
+      { kind: "mirror", message: "video capture failed: USB screenshots need the developer disk image, and iOS 17.5 uses a personalized one that can't be mounted from Windows yet. Switch Mirror backend to \"UxPlay (AirPlay)\" or \"WDA screenshots\" in Settings." },
+      null,
+    );
+    expect(h?.title).toBe("USB mirroring can't start");
+    expect(h?.message.startsWith("USB screenshots need")).toBe(true);
     expect(h?.action?.target).toBe("settings");
+    expect(hintFor({ kind: "mirror", message: "video capture failed: USB screenshot failed: boom" }, null)).toBeNull();
   });
 
   it("sends other missing tools to Doctor", () => {

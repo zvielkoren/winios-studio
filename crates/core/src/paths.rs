@@ -71,6 +71,13 @@ pub fn cache_dir() -> Result<PathBuf> {
     Ok(local_data_dir()?.join("cache"))
 }
 
+/// `%LOCALAPPDATA%\WinIOS-Studio\cache\ddi` — iOS developer disk images, one
+/// folder per iOS version (`16.7\DeveloperDiskImage.dmg` + `.signature`), used to
+/// enable USB screenshots.
+pub fn ddi_dir() -> Result<PathBuf> {
+    Ok(cache_dir()?.join("ddi"))
+}
+
 /// `%LOCALAPPDATA%\WinIOS-Studio\logs`.
 pub fn logs_dir() -> Result<PathBuf> {
     Ok(local_data_dir()?.join("logs"))

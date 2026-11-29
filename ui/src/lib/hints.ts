@@ -6,8 +6,11 @@
 
 import type { AppConfig, CommandError } from "../types";
 
-/** Where a hint's action button should take the user. */
-export type HintTarget = "settings" | "doctor" | "setup";
+/**
+ * Where a hint's action button should take the user. `useUsbMirror` switches the
+ * mirror backend to USB screenshots and starts mirroring.
+ */
+export type HintTarget = "settings" | "doctor" | "setup" | "useUsbMirror";
 
 export interface ErrorHint {
   title: string;
@@ -32,9 +35,9 @@ export function hintFor(err: CommandError, config: AppConfig | null): ErrorHint 
       return {
         title: "UxPlay is not installed",
         message:
-          "The UxPlay (AirPlay) mirror backend needs `uxplay` on PATH or in %LOCALAPPDATA%\\WinIOS-Studio\\bin. " +
-          "Install UxPlay, or open Settings and switch Mirror backend to “WDA screenshots” or “QuickTime USB”.",
-        action: { label: "Open Settings", target: "settings" },
+          "UxPlay (AirPlay) has no Windows installer, so it isn't set up automatically. " +
+          "Mirror over USB instead: it needs nothing extra (about 5 frames per second).",
+        action: { label: "Use USB mirroring", target: "useUsbMirror" },
       };
     }
     return {
@@ -48,6 +51,13 @@ export function hintFor(err: CommandError, config: AppConfig | null): ErrorHint 
       title: "macOS isn't ready yet",
       message: "The VM is up but macOS isn't answering SSH — it still needs to be installed and connected. Guided setup walks you through it.",
       action: { label: "Open guided setup", target: "setup" },
+    };
+  }
+  if (/^video capture failed: USB screenshots?\b/i.test(err.message) && /Settings/.test(err.message)) {
+    return {
+      title: "USB mirroring can't start",
+      message: err.message.replace(/^video capture failed:\s*/i, ""),
+      action: { label: "Open Settings", target: "settings" },
     };
   }
   if (err.kind === "wda" && isConnectionFailure(err.message)) {

@@ -218,7 +218,7 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
       { label: "USB poll interval (ms)", path: "usb.pollIntervalMs", kind: "number" },
       { label: "Syslog process filter", path: "telemetry.processFilter", kind: "text", hint: "e.g. Runner — empty for all" },
       { label: "Max buffered log entries", path: "telemetry.maxBufferedEntries", kind: "number" },
-      { label: "Mirror backend", path: "mirror.backend", kind: "select", options: [["uxPlay", "UxPlay (AirPlay)"], ["quickTimeUsb", "QuickTime USB"], ["wdaScreenshot", "WDA screenshots"]] satisfies [VideoBackend, string][] },
+      { label: "Mirror backend", path: "mirror.backend", kind: "select", options: [["usbScreenshot", "USB screenshots (no install, ~5 fps)"], ["uxPlay", "UxPlay (AirPlay)"], ["quickTimeUsb", "QuickTime USB"], ["wdaScreenshot", "WDA screenshots"]] satisfies [VideoBackend, string][] },
       { label: "WebDriverAgent URL", path: "mirror.wdaUrl", kind: "text" },
       { label: "Target FPS", path: "mirror.targetFps", kind: "number" },
     ],

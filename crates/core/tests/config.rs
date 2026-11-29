@@ -117,8 +117,12 @@ fn validation_port_conflicts_and_warnings() {
     let mut c = AppConfig::default();
     c.mirror.video_port = c.vm.ssh_port;
     assert!(has_error(&c, "mirror.videoPort"));
+    c.mirror.backend = VideoBackend::UxPlay;
     c.mirror.video_port = 8100; // same as default wdaUrl port
     assert!(has_error(&c, "mirror.videoPort"));
+    // Screenshot backends never open the video port.
+    c.mirror.backend = VideoBackend::UsbScreenshot;
+    assert!(!has_error(&c, "mirror.videoPort"));
 
     let mut c = AppConfig::default();
     c.vm.ram_gb = 4;
@@ -216,4 +220,14 @@ fn manager_concurrent_updates_are_not_lost() {
     assert_eq!(mgr.get().build.extra_args.len(), 8);
     let on_disk = ConfigManager::load_from(mgr.path()).unwrap();
     assert_eq!(on_disk.get().build.extra_args.len(), 8);
+}
+
+#[test]
+fn default_backend_needs_no_extra_install() {
+    assert_eq!(
+        AppConfig::default().mirror.backend,
+        VideoBackend::UsbScreenshot
+    );
+    let cfg = AppConfig::from_toml_str("[mirror]\nbackend = \"usbScreenshot\"\n").unwrap();
+    assert_eq!(cfg.mirror.backend, VideoBackend::UsbScreenshot);
 }

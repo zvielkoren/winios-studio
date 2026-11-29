@@ -430,7 +430,12 @@ pub(super) fn validate(cfg: &AppConfig) -> Vec<ConfigIssue> {
                 format!("port {} is already used by vm.sshPort", m.video_port),
             );
         }
-        if wda_port == Some(m.video_port) && m.backend != VideoBackend::WdaScreenshot {
+        if wda_port == Some(m.video_port)
+            && !matches!(
+                m.backend,
+                VideoBackend::WdaScreenshot | VideoBackend::UsbScreenshot
+            )
+        {
             is.error(
                 "mirror.videoPort",
                 format!("port {} is already used by mirror.wdaUrl", m.video_port),

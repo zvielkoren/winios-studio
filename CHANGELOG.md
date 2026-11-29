@@ -5,6 +5,18 @@ version into its GitHub Release notes, so add an entry here before tagging. Star
 version with a short plain paragraph on what the release is about; download links and a
 sign-off are added automatically.
 
+## [Unreleased]
+
+### Added
+- **USB mirroring** (new default mirror backend): shows the iPhone screen over USB with
+  `idevicescreenshot`, at about 5 frames per second, with nothing extra to install. If the
+  iPhone needs its developer disk image, WinIOS mounts it from
+  `%LOCALAPPDATA%\WinIOS-Studio\cache\ddi\<iOS version>`.
+
+### Changed
+- "UxPlay is not installed" now has a **Use USB mirroring** button that switches the
+  backend and starts mirroring.
+
 ## [1.0.3] - 2026-11-29
 
 This release is about getting started. Until now, setting up the macOS VM meant hunting for

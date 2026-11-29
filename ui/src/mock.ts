@@ -79,7 +79,7 @@ export function defaultConfig(): AppConfig {
     },
     usb: { autoAttach: true, pollIntervalMs: 2000, appleVendorId: "05ac" },
     telemetry: { processFilter: "Runner", defaultThresholdDb: -30, maxBufferedEntries: 50_000 },
-    mirror: { backend: "uxPlay", wdaUrl: "http://127.0.0.1:8100", videoPort: 7100, targetFps: 60 },
+    mirror: { backend: "usbScreenshot", wdaUrl: "http://127.0.0.1:8100", videoPort: 7100, targetFps: 60 },
     updates: {
       checkOnStartup: true,
       checkIntervalHours: 24,
@@ -423,6 +423,10 @@ export class MockBackend implements Backend {
     this.stopMirrorTimer();
     if (typeof OffscreenCanvas === "undefined") {
       throw { kind: "unsupported", message: "OffscreenCanvas is not available in this browser." };
+    }
+    if (this.config.mirror.backend === "uxPlay") {
+      // Like a typical PC: UxPlay has no Windows installer.
+      throw { kind: "binaryNotFound", message: "required binary `uxplay` was not found on PATH or in the WinIOS bin directory" };
     }
     this.emit({ type: "mirrorStatus", payload: { state: "connecting", fps: 0, width: 0, height: 0, latencyMs: null, message: "Starting demo capture" } });
     await sleep(300);

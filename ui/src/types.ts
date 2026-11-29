@@ -363,7 +363,7 @@ export interface LaggedPayload {
 // ---------------------------------------------------------------------------
 
 export type SigningMode = "zsign" | "sideloader" | "appleDeveloper" | "none";
-export type VideoBackend = "uxPlay" | "quickTimeUsb" | "wdaScreenshot";
+export type VideoBackend = "uxPlay" | "quickTimeUsb" | "wdaScreenshot" | "usbScreenshot";
 
 export interface GeneralConfig {
   logLevel: string;

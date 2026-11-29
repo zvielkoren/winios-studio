@@ -1,7 +1,7 @@
 //! # winios-mirror-engine
 //!
 //! Low-latency iPhone screen mirroring (UxPlay / QuickTime USB H.264 capture, or
-//! WDA screenshot fallback) into a frame broadcast, plus a WebDriverAgent client
+//! USB / WDA screenshot polling) into a frame broadcast, plus a WebDriverAgent client
 //! that turns desktop mouse input and hardware buttons into iOS touch events.
 //!
 //! **Public API contract** (see `CLAUDE.md`): [`MirrorEngine`], [`VideoFrame`],
@@ -10,6 +10,7 @@
 //! Modules:
 //! * [`wda`] — WebDriverAgent HTTP client and pure W3C-actions payload builders.
 //! * [`capture`] — capture backends and their helper command templates.
+//! * [`usb`] — `idevicescreenshot` polling over USB (default backend) + DDI mounting.
 //! * [`rtp`] — RFC 3550 / RFC 6184 RTP H.264 depacketizer (UxPlay backend).
 //! * [`h264`] — Annex-B splitter, access-unit assembler and SPS parser.
 //! * [`fps`] — rolling fps calculator.
@@ -22,6 +23,7 @@ pub mod fps;
 pub mod h264;
 pub mod mapping;
 pub mod rtp;
+pub mod usb;
 pub mod wda;
 
 use winios_core::CoreError;

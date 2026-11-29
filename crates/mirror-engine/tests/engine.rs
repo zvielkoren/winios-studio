@@ -390,3 +390,151 @@ async fn restart_replaces_session() {
     engine.stop().await.unwrap();
     assert!(!engine.is_running().await);
 }
+
+// ----------------------------------------------------------------------
+// UsbScreenshot (idevicescreenshot)
+// ----------------------------------------------------------------------
+
+/// Fake libimobiledevice: `idevicescreenshot` writes a PNG to its last argument
+/// once the developer disk image is "mounted".
+#[derive(Debug)]
+struct ScreenshotRunner {
+    calls: Mutex<Vec<CommandSpec>>,
+    mounted: std::sync::atomic::AtomicBool,
+    version: &'static str,
+}
+
+impl ScreenshotRunner {
+    fn new(mounted: bool, version: &'static str) -> Self {
+        Self {
+            calls: Mutex::new(Vec::new()),
+            mounted: std::sync::atomic::AtomicBool::new(mounted),
+            version,
+        }
+    }
+
+    fn programs(&self) -> Vec<String> {
+        self.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|c| c.program.clone())
+            .collect()
+    }
+}
+
+#[async_trait]
+impl CommandRunner for ScreenshotRunner {
+    async fn run(&self, spec: &CommandSpec) -> winios_core::Result<CommandOutput> {
+        use std::sync::atomic::Ordering;
+        self.calls.lock().unwrap().push(spec.clone());
+        match spec.program.as_str() {
+            "idevicescreenshot" if self.mounted.load(Ordering::SeqCst) => {
+                let path = spec.args.last().unwrap();
+                std::fs::write(path, png(1170, 2532)).unwrap();
+                Ok(CommandOutput::ok(format!("Screenshot saved to {path}")))
+            }
+            "idevicescreenshot" => Ok(CommandOutput::failed(
+                1,
+                "Could not start screenshotr service! Remember that you have to mount the \
+                 Developer disk image on your device if you want to use the screenshotr service.",
+            )),
+            "ideviceinfo" => Ok(CommandOutput::ok(format!("{}\n", self.version))),
+            "ideviceimagemounter" => {
+                self.mounted.store(true, Ordering::SeqCst);
+                Ok(CommandOutput::ok("Status: Complete"))
+            }
+            other => panic!("unexpected command {other}"),
+        }
+    }
+
+    async fn stream(&self, spec: &CommandSpec) -> winios_core::Result<LineStream> {
+        panic!("unexpected stream {}", spec.program)
+    }
+}
+
+fn usb_config() -> MirrorConfig {
+    MirrorConfig {
+        backend: VideoBackend::UsbScreenshot,
+        ..MirrorConfig::default()
+    }
+}
+
+#[tokio::test]
+async fn usb_screenshot_backend_streams_png_frames() {
+    let dir = tempfile::tempdir().unwrap();
+    let runner = Arc::new(ScreenshotRunner::new(true, "16.7.2"));
+    let engine = MirrorEngine::new(runner.clone(), usb_config(), EventBus::default())
+        .with_screenshot_path(dir.path().join("shot.png"))
+        .with_ddi_dir(dir.path().join("ddi"));
+    let mut frames = engine.subscribe_frames();
+    engine.start(Some("udid-1".into())).await.unwrap();
+
+    let first = next_frame(&mut frames).await;
+    assert_eq!(first.format, FrameFormat::Png);
+    assert_eq!((first.width, first.height), (1170, 2532));
+    let second = next_frame(&mut frames).await;
+    assert_eq!(second.seq, first.seq + 1);
+    wait_state(&engine, MirrorState::Streaming).await;
+
+    let call = runner.calls.lock().unwrap()[0].clone();
+    assert_eq!(call.args[..2], ["-u".to_string(), "udid-1".into()]);
+    assert!(!runner
+        .programs()
+        .contains(&"ideviceimagemounter".to_string()));
+    engine.stop().await.unwrap();
+}
+
+#[tokio::test]
+async fn usb_screenshot_mounts_developer_disk_image() {
+    let dir = tempfile::tempdir().unwrap();
+    let ddi = dir.path().join("ddi");
+    std::fs::create_dir_all(ddi.join("16.7")).unwrap();
+    std::fs::write(ddi.join("16.7").join("DeveloperDiskImage.dmg"), b"dmg").unwrap();
+    std::fs::write(
+        ddi.join("16.7").join("DeveloperDiskImage.dmg.signature"),
+        b"sig",
+    )
+    .unwrap();
+    let runner = Arc::new(ScreenshotRunner::new(false, "16.7.2"));
+    let engine = MirrorEngine::new(runner.clone(), usb_config(), EventBus::default())
+        .with_screenshot_path(dir.path().join("shot.png"))
+        .with_ddi_dir(&ddi);
+    let mut frames = engine.subscribe_frames();
+    engine.start(None).await.unwrap();
+    assert_eq!(next_frame(&mut frames).await.format, FrameFormat::Png);
+    assert_eq!(
+        runner.programs()[..4],
+        [
+            "idevicescreenshot",
+            "ideviceinfo",
+            "ideviceimagemounter",
+            "idevicescreenshot"
+        ]
+    );
+    engine.stop().await.unwrap();
+}
+
+#[tokio::test]
+async fn usb_screenshot_without_disk_image_explains_what_to_do() {
+    let dir = tempfile::tempdir().unwrap();
+    let runner = Arc::new(ScreenshotRunner::new(false, "16.7.2"));
+    let engine = MirrorEngine::new(runner.clone(), usb_config(), EventBus::default())
+        .with_screenshot_path(dir.path().join("shot.png"))
+        .with_ddi_dir(dir.path().join("ddi"));
+    let err = engine.start(None).await.unwrap_err();
+    let msg = err.to_string();
+    assert!(matches!(err, MirrorError::Capture(_)), "{err:?}");
+    assert!(
+        msg.contains("developer disk image") && msg.contains("16.7"),
+        "{msg}"
+    );
+    assert_eq!(engine.status().state, MirrorState::Error);
+
+    let runner = Arc::new(ScreenshotRunner::new(false, "17.5"));
+    let engine = MirrorEngine::new(runner, usb_config(), EventBus::default())
+        .with_screenshot_path(dir.path().join("shot.png"))
+        .with_ddi_dir(dir.path().join("ddi"));
+    let msg = engine.start(None).await.unwrap_err().to_string();
+    assert!(msg.contains("personalized"), "{msg}");
+}
