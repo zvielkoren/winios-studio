@@ -1,9 +1,15 @@
 # Changelog
 
 All notable changes to WinIOS Studio. The release workflow copies the section for each
-version into its GitHub Release notes, so add an entry here before tagging.
+version into its GitHub Release notes, so add an entry here before tagging. Start each
+version with a short plain paragraph on what the release is about; download links and a
+sign-off are added automatically.
 
 ## [1.0.3] - 2026-11-29
+
+This release is about getting started. Until now, setting up the macOS VM meant hunting for
+VNC ports, SSH keys and Homebrew commands on your own. The new guided setup walks you through
+every step, and does most of them for you.
 
 ### Added
 - **Guided setup** (Actions → Guided setup). Takes you from no VM to building on your iPhone:
@@ -29,6 +35,10 @@ version into its GitHub Release notes, so add an entry here before tagging.
 - Release checksums list the same file names GitHub shows.
 
 ## [1.0.2] - 2026-11-29
+
+The first release with proper Windows installers and in-app updates, so this should be the
+last version you download by hand. It also replaces several raw error messages with ones
+that tell you what to do next.
 
 ### Added
 - **In-app updates:** the title bar shows when a new version is out. *Download & install*

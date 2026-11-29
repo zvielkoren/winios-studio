@@ -84,16 +84,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $files = @(Get-ChildItem dist-release -File | ForEach-Object FullName)
-          # Release notes: this version's CHANGELOG.md section (GitHub appends the commit list).
-          ./.github/scripts/changelog-notes.ps1 -Version $env:VERSION -Out release-notes.md
+          # Release notes: this version's CHANGELOG.md section, downloads and a sign-off.
+          $prev = gh release list --limit 20 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | .tagName]' | ConvertFrom-Json |
+            Where-Object { $_ -ne $env:TAG } | Select-Object -First 1
+          ./.github/scripts/changelog-notes.ps1 -Version $env:VERSION -Repo $env:GITHUB_REPOSITORY -Previous "$prev" -Out release-notes.md
           $hasNotes = (Get-Item release-notes.md).Length -gt 0
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:TAG @files --clobber
             if ($hasNotes) { gh release edit $env:TAG --notes-file release-notes.md }
           } else {
-            $extra = @('--title', "WinIOS Studio $env:VERSION", '--generate-notes')
-            if ($hasNotes) { $extra += @('--notes-file', 'release-notes.md') }
+            $extra = @('--title', "WinIOS Studio $env:VERSION")
+            if ($hasNotes) { $extra += @('--notes-file', 'release-notes.md') } else { $extra += '--generate-notes' }
             if ($env:TAG -match '-') { $extra += '--prerelease' }
             gh release create $env:TAG @files @extra
           }

@@ -36,9 +36,6 @@ jobs:
             if (-not $m) { throw 'No version section found in CHANGELOG.md' }
             $tag = 'v' + $m.Matches[0].Groups[1].Value
           }
-          ./.github/scripts/changelog-notes.ps1 -Version $tag -Out release-notes.md
-          if ((Get-Item release-notes.md).Length -eq 0) { throw "CHANGELOG.md has no section for $tag" }
-
           # The release may still be building (release.yml); wait up to 50 minutes.
           $deadline = (Get-Date).AddMinutes(50)
           while ($true) {
@@ -52,8 +49,7 @@ jobs:
           $repo = $env:GITHUB_REPOSITORY
           $prev = gh release list --limit 20 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | .tagName]' | ConvertFrom-Json |
             Where-Object { $_ -ne $tag } | Select-Object -First 1
-          if ($prev) {
-            Add-Content release-notes.md "`n`n**Full changelog**: https://github.com/$repo/compare/$prev...$tag"
-          }
+          ./.github/scripts/changelog-notes.ps1 -Version $tag -Repo $repo -Previous "$prev" -Out release-notes.md
+          if ((Get-Item release-notes.md).Length -eq 0) { throw "CHANGELOG.md has no section for $tag" }
           gh release edit $tag --notes-file release-notes.md
           Write-Output "Updated notes for $tag"
