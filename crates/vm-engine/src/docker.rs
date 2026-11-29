@@ -204,6 +204,35 @@ impl Default for CreateOptions {
     }
 }
 
+/// OpenCore config with serial generation, used by Monterey and Ventura.
+pub const MASTER_PLIST_DEFAULT: &str =
+    "https://raw.githubusercontent.com/sickcodes/osx-serial-generator/master/config-custom.plist";
+/// OpenCore config for Sonoma and later (Docker-OSX README).
+pub const MASTER_PLIST_SONOMA: &str =
+    "https://raw.githubusercontent.com/sickcodes/osx-serial-generator/master/config-custom-sonoma.plist";
+/// QEMU CPU model Docker-OSX requires for Sonoma and later.
+pub const CPU_SONOMA: &str = "Haswell-noTSX";
+/// CPUID flags Docker-OSX requires for Sonoma and later.
+pub const CPUID_FLAGS_SONOMA: &str = "kvm=on,vendor=GenuineIntel,+invtsc,vmware-cpuid-freq=on";
+
+/// Release-specific Docker-OSX environment (from the Docker-OSX README).
+///
+/// Sonoma, Sequoia and Tahoe hang at boot (right after the cryptex graft) with
+/// the image's default `Penryn` CPU and generic OpenCore config, so they get
+/// `CPU=Haswell-noTSX`, matching `CPUID_FLAGS` and the Sonoma config. Monterey and
+/// Ventura only need the serial-generating config. Older releases use the defaults.
+pub fn release_env(shortname: &str) -> Vec<(&'static str, String)> {
+    match shortname.trim().to_ascii_lowercase().as_str() {
+        "sonoma" | "sequoia" | "tahoe" => vec![
+            ("CPU", CPU_SONOMA.into()),
+            ("CPUID_FLAGS", CPUID_FLAGS_SONOMA.into()),
+            ("MASTER_PLIST_URL", MASTER_PLIST_SONOMA.into()),
+        ],
+        "monterey" | "ventura" => vec![("MASTER_PLIST_URL", MASTER_PLIST_DEFAULT.into())],
+        _ => Vec::new(),
+    }
+}
+
 /// Build the full `docker create` argument list for the Docker-OSX container.
 pub fn create_args(config: &VmConfig, opts: &CreateOptions) -> Vec<String> {
     let mut args: Vec<String> = vec![
@@ -231,6 +260,9 @@ pub fn create_args(config: &VmConfig, opts: &CreateOptions) -> Vec<String> {
     env("SIZE", format!("{}G", config.disk_gb));
     env("GENERATE_UNIQUE", "true".into());
     env("SHORTNAME", config.macos_version.clone());
+    for (k, v) in release_env(&config.macos_version) {
+        env(k, v);
+    }
 
     let mut extra = Vec::new();
     if opts.headless {
@@ -548,6 +580,12 @@ mod tests {
             "-e",
             "SHORTNAME=sonoma",
             "-e",
+            "CPU=Haswell-noTSX",
+            "-e",
+            "CPUID_FLAGS=kvm=on,vendor=GenuineIntel,+invtsc,vmware-cpuid-freq=on",
+            "-e",
+            "MASTER_PLIST_URL=https://raw.githubusercontent.com/sickcodes/osx-serial-generator/master/config-custom-sonoma.plist",
+            "-e",
             "EXTRA=-display none -vnc 0.0.0.0:99",
             "sickcodes/docker-osx:latest",
         ]
@@ -582,6 +620,8 @@ mod tests {
         assert!(joined.contains("-e|RAM=12|"));
         assert!(joined.contains("-e|SMP=6|-e|CORES=6|"));
         assert!(joined.contains("-e|SHORTNAME=ventura|"));
+        assert!(joined.contains("-e|MASTER_PLIST_URL=https://raw.githubusercontent.com/sickcodes/osx-serial-generator/master/config-custom.plist|"));
+        assert!(!joined.contains("CPU="), "Ventura keeps the default CPU");
         assert!(joined.contains("-e|NOPICKER=true|"));
         assert!(!joined.contains("-display none"));
         assert!(!joined.contains("5999"), "no VNC port without headless");
@@ -636,5 +676,25 @@ mod tests {
             .unwrap();
         assert_eq!(u.percent, Some(100.0));
         assert!(q.up_to_date());
+    }
+
+    #[test]
+    fn release_env_matches_docker_osx_readme() {
+        for name in ["sonoma", "Sequoia", " tahoe "] {
+            let env = release_env(name);
+            assert!(env.contains(&("CPU", "Haswell-noTSX".into())), "{name}");
+            assert!(
+                env.contains(&("MASTER_PLIST_URL", MASTER_PLIST_SONOMA.into())),
+                "{name}"
+            );
+            assert!(env
+                .iter()
+                .any(|(k, v)| *k == "CPUID_FLAGS" && v.starts_with("kvm=on")));
+        }
+        assert_eq!(
+            release_env("ventura"),
+            vec![("MASTER_PLIST_URL", MASTER_PLIST_DEFAULT.to_string())]
+        );
+        assert!(release_env("big-sur").is_empty());
     }
 }
