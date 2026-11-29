@@ -5,6 +5,9 @@
 *.ipa
 *.p12
 *.mobileprovision
+!crates/signer/tests/fixtures/synthetic.mobileprovision
+!crates/signer/tests/fixtures/expired.mobileprovision
+!crates/signer/tests/fixtures/all-devices.mobileprovision
 .env
 .claude/settings.local.json
 
