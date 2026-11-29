@@ -1,0 +1,23 @@
+CMS-SYNTHETIC
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+	<key>Name</key>
+	<string>WinIOS Synthetic Expired</string>
+	<key>UUID</key>
+	<string>22222222-3333-4444-5555-666666666666</string>
+	<key>TeamIdentifier</key>
+	<array>
+		<string>TEAMID1234</string>
+	</array>
+	<key>Entitlements</key>
+	<dict>
+		<key>application-identifier</key>
+		<string>TEAMID1234.com.example.*</string>
+		<key>get-task-allow</key>
+		<false/>
+	</dict>
+	<key>ExpirationDate</key>
+	<date>2020-01-01T00:00:00Z</date>
+</dict>
+</plist>
