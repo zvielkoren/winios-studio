@@ -19,10 +19,24 @@ const LEVEL_TONE: Record<NotificationLevel, string> = {
 
 const MAX_TOASTS = 5;
 
+/** Optional button shown on a toast. */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
+interface LiveToast {
+  el: HTMLElement;
+  count: HTMLElement;
+  n: number;
+  /** Re-arm the auto-dismiss timer. */
+  touch: () => void;
+}
+
 export class Toasts {
   readonly el: HTMLDivElement;
-  /** Coalesce identical toasts fired in quick succession. */
-  private recent = new Map<string, number>();
+  /** Identical toasts still on screen are grouped (×N) instead of stacked. */
+  private live = new Map<string, LiveToast>();
 
   constructor() {
     this.el = h("div", {
@@ -32,13 +46,18 @@ export class Toasts {
     });
   }
 
-  show(level: NotificationLevel, title: string, message: string, timeoutMs?: number): void {
+  show(level: NotificationLevel, title: string, message: string, timeoutMs?: number, action?: ToastAction): void {
     const key = `${level}|${title}|${message}`;
-    const now = Date.now();
-    const last = this.recent.get(key);
-    if (last !== undefined && now - last < 1500) return;
-    this.recent.set(key, now);
-    if (this.recent.size > 50) this.recent.clear();
+    const existing = this.live.get(key);
+    if (existing && existing.el.isConnected && !existing.el.classList.contains("leaving")) {
+      existing.n += 1;
+      existing.count.textContent = `×${existing.n}`;
+      existing.count.hidden = false;
+      existing.touch();
+      return;
+    }
+    const count = h("span", { class: "ml-1.5 rounded bg-white/10 px-1 text-[10px] font-normal text-fg-2" });
+    count.hidden = true;
 
     const close = h(
       "button",
@@ -52,14 +71,16 @@ export class Toasts {
       h(
         "div",
         { class: "min-w-0 flex-1" },
-        h("div", { class: "font-semibold text-fg" }, title),
+        h("div", { class: "font-semibold text-fg" }, title, count),
         message ? h("div", { class: "mt-0.5 text-[12px] leading-snug text-fg-2 break-words" }, message) : null,
+        action ? h("button", { class: "btn btn-sm mt-2", on: { click: () => { action.run(); dismiss(); } } }, action.label) : null,
       ),
       close,
     );
     const dismiss = () => {
       if (toast.classList.contains("leaving")) return;
       toast.classList.add("leaving");
+      if (this.live.get(key)?.el === toast) this.live.delete(key);
       setTimeout(() => toast.remove(), 170);
     };
     close.addEventListener("click", dismiss);
@@ -67,6 +88,11 @@ export class Toasts {
     while (this.el.children.length > MAX_TOASTS) this.el.firstElementChild?.remove();
     const ttl = timeoutMs ?? (level === "error" ? 9000 : level === "warning" ? 7000 : 4500);
     let timer = setTimeout(dismiss, ttl);
+    const touch = () => {
+      clearTimeout(timer);
+      timer = setTimeout(dismiss, ttl);
+    };
+    this.live.set(key, { el: toast, count, n: 1, touch });
     toast.addEventListener("mouseenter", () => clearTimeout(timer));
     toast.addEventListener("mouseleave", () => {
       timer = setTimeout(dismiss, 2500);

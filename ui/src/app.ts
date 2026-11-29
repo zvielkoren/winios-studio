@@ -21,6 +21,7 @@ import type { AppConfig, AppEvent, SyslogEntry } from "./types";
 
 export async function mountApp(root: HTMLElement, backend: Backend): Promise<void> {
   const toasts = new Toasts();
+  const nav: AppContext["nav"] = { settings: () => {}, doctor: () => {} };
   const ctx: AppContext = {
     backend,
     store: new Store(initialState()),
@@ -28,7 +29,8 @@ export async function mountApp(root: HTMLElement, backend: Backend): Promise<voi
     toasts,
     config: null,
     buildRequest: { kind: "flutter", configuration: "debug", projectDir: null, clean: false },
-    run: makeRunner(toasts),
+    run: makeRunner(toasts, () => ctx),
+    nav,
   };
 
   // Threshold: optimistic local value, persisted through `set_threshold`.
@@ -53,6 +55,8 @@ export async function mountApp(root: HTMLElement, backend: Backend): Promise<voi
     ctx.buildRequest = { ...ctx.buildRequest, projectDir: cfg.build.projectDir };
   };
   const settings = new SettingsDialog(ctx, applyConfig);
+  nav.settings = () => void settings.open();
+  nav.doctor = () => doctor.open();
   const actions = new ActionsPanel(ctx, {
     openDoctor: () => doctor.open(),
     openSettings: () => void settings.open(),

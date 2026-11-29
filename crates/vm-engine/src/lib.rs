@@ -55,7 +55,9 @@ pub enum VmError {
     #[error("the macOS container does not exist; run `winios setup` first")]
     NotInstalled,
     /// macOS did not become reachable over SSH in time.
-    #[error("macOS did not become reachable over SSH within {seconds}s")]
+    #[error(
+        "macOS did not become reachable over SSH within {seconds}s — on first boot, finish the macOS          install in a VNC viewer at localhost:5999 and enable Remote Login (System Settings → Sharing)"
+    )]
     BootTimeout { seconds: u64 },
     /// The container stopped while we were waiting for it to boot.
     #[error("the macOS container stopped while booting: {0}")]

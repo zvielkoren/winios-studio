@@ -13,6 +13,21 @@ use crate::volume::{
 /// Port the Docker-OSX guest's sshd listens on inside the container.
 pub const GUEST_SSH_PORT: u16 = 10022;
 
+/// QEMU VNC display used for the headless guest console (`-vnc 0.0.0.0:99` → TCP 5999).
+pub const GUEST_VNC_DISPLAY: u16 = 99;
+
+/// Port of the guest console inside the container (`5900 + GUEST_VNC_DISPLAY`).
+pub const GUEST_VNC_PORT: u16 = 5900 + GUEST_VNC_DISPLAY;
+
+/// Host port the guest console is published on — bound to `127.0.0.1` only, because
+/// QEMU's VNC server is unauthenticated. Needed to finish the first-boot macOS install.
+pub const HOST_VNC_PORT: u16 = 5999;
+
+/// `localhost:port` address to point a VNC viewer at.
+pub fn vnc_address() -> String {
+    format!("localhost:{HOST_VNC_PORT}")
+}
+
 /// Label attached to containers created by WinIOS Studio.
 pub const MANAGED_LABEL: &str = "io.winios.managed=true";
 
@@ -172,7 +187,8 @@ pub struct CreateOptions {
     /// Host directory with `BaseSystem.dmg` + `BaseSystem.chunklist`, mounted
     /// read-only at [`CONTAINER_RECOVERY_DIR`].
     pub recovery_dir: Option<PathBuf>,
-    /// Run QEMU without a display (`-display none`).
+    /// Run QEMU without a display (`-display none`), exposing the console over VNC on
+    /// `127.0.0.1:`[`HOST_VNC_PORT`] instead.
     pub headless: bool,
     /// Additional `KEY=VALUE` environment variables.
     pub extra_env: Vec<(String, String)>,
@@ -201,6 +217,10 @@ pub fn create_args(config: &VmConfig, opts: &CreateOptions) -> Vec<String> {
         "-p".into(),
         format!("{}:{GUEST_SSH_PORT}", config.ssh_port),
     ];
+    if opts.headless {
+        args.push("-p".into());
+        args.push(format!("127.0.0.1:{HOST_VNC_PORT}:{GUEST_VNC_PORT}"));
+    }
     let mut env = |k: &str, v: String| {
         args.push("-e".into());
         args.push(format!("{k}={v}"));
@@ -214,7 +234,7 @@ pub fn create_args(config: &VmConfig, opts: &CreateOptions) -> Vec<String> {
 
     let mut extra = Vec::new();
     if opts.headless {
-        extra.push("-display none".to_string());
+        extra.push(format!("-display none -vnc 0.0.0.0:{GUEST_VNC_DISPLAY}"));
     }
     if config.shared_host_dir.is_some() {
         extra.push(virtfs_qemu_args());
@@ -513,6 +533,8 @@ mod tests {
             "/dev/kvm",
             "-p",
             "50922:10022",
+            "-p",
+            "127.0.0.1:5999:5999",
             "-e",
             "RAM=8",
             "-e",
@@ -526,7 +548,7 @@ mod tests {
             "-e",
             "SHORTNAME=sonoma",
             "-e",
-            "EXTRA=-display none",
+            "EXTRA=-display none -vnc 0.0.0.0:99",
             "sickcodes/docker-osx:latest",
         ]
         .map(String::from)
@@ -562,6 +584,7 @@ mod tests {
         assert!(joined.contains("-e|SHORTNAME=ventura|"));
         assert!(joined.contains("-e|NOPICKER=true|"));
         assert!(!joined.contains("-display none"));
+        assert!(!joined.contains("5999"), "no VNC port without headless");
         assert!(joined.contains(
             "-e|EXTRA=-virtfs local,path=/mnt/winios-shared,mount_tag=winios-shared,security_model=none,id=winios-shared|"
         ));

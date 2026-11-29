@@ -260,8 +260,11 @@ repository = "zvielkoren/winios-studio"
 ## Known limitations & troubleshooting
 
 - **First boot is interactive.** A fresh Docker-OSX VM boots into the macOS installer and has
-  no SSH yet, so `winios up` times out until you complete the install (via VNC/the container
-  display), enable *Remote Login*, and install Xcode + Flutter in the guest.
+  no SSH yet, so `winios up` times out until you complete the install. Open a VNC viewer
+  (TigerVNC, RealVNC…) at **`localhost:5999`** — published on `127.0.0.1` only, since QEMU's VNC
+  has no password — then enable *Remote Login* and install Xcode + Flutter in the guest.
+  Containers created before this port existed must be recreated (`docker rm winios-macos`,
+  then `winios setup`) to get the console.
 - **Shared folder** is mounted with 9p (`mount_9p`) over SSH and needs passwordless `sudo`
   for the guest user; otherwise `vm.sharedHostDir` falls back to `scp`/`tar` sync.
 - **Recreated container ⇒ new SSH host key.** Remove the stale entry with
