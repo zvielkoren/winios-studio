@@ -5,7 +5,11 @@ version into its GitHub Release notes, so add an entry here before tagging. Star
 version with a short plain paragraph on what the release is about; download links and a
 sign-off are added automatically.
 
-## [Unreleased]
+## [1.0.4] - 2026-11-29
+
+Mirroring now works out of the box. UxPlay was the default, but it has no Windows installer,
+so for most people "Start mirror" just failed. This release adds USB mirroring, which needs
+nothing extra, and makes it the default.
 
 ### Added
 - **USB mirroring** (new default mirror backend): shows the iPhone screen over USB with
