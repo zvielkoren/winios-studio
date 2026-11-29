@@ -7,7 +7,10 @@ name: Release notes
 on:
   push:
     branches: [main]
-    paths: [CHANGELOG.md]
+    paths:
+      - CHANGELOG.md
+      - .github/scripts/changelog-notes.ps1
+      - .github/workflows/release-notes.yml
   workflow_dispatch:
     inputs:
       tag:
@@ -16,6 +19,12 @@ on:
 
 permissions:
   contents: write
+
+# Only the newest run may write the notes; an older run still waiting for the
+# release would otherwise overwrite them with stale text.
+concurrency:
+  group: release-notes
+  cancel-in-progress: true
 
 jobs:
   notes:
