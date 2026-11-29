@@ -109,7 +109,7 @@ impl Exec {
         self.tail.push_back(line.to_string());
     }
 
-    fn tail_text(&self) -> String {
+    pub(crate) fn tail_text(&self) -> String {
         self.tail
             .iter()
             .rev()
@@ -142,10 +142,9 @@ impl Exec {
         if out.success() {
             Ok(out)
         } else {
-            Err(self.failed(
-                stage,
-                &format!("`{}` exited with code {:?}", spec.program, out.code),
-            ))
+            let what = ssh_unreachable(&spec.program, out.code, &self.tail_text())
+                .unwrap_or_else(|| format!("`{}` {}", spec.program, describe_exit(out.code)));
+            Err(self.failed(stage, &what))
         }
     }
 
@@ -932,7 +931,8 @@ impl BuildPipeline {
             return Err(progress.step_error(
                 exec,
                 &name,
-                &format!("remote step exited with code {code:?}"),
+                &ssh_unreachable("ssh", code, &exec.tail_text())
+                    .unwrap_or_else(|| format!("remote step {}", describe_exit(code))),
             ));
         }
         if progress.failure_marker {
@@ -1009,8 +1009,70 @@ async fn resolve_project_root(dir: &Path, kind: BuildKind) -> PathBuf {
     dir
 }
 
+/// `exited with code 1` / `was terminated by a signal`.
+pub(crate) fn describe_exit(code: Option<i32>) -> String {
+    match code {
+        Some(c) => format!("exited with code {c}"),
+        None => "was terminated before exiting".to_string(),
+    }
+}
+
+/// Plain-language explanation when `ssh`/`scp` could not talk to macOS at all.
+///
+/// OpenSSH exits with 255 for connection-level failures. A fresh Docker-OSX VM
+/// sits in the macOS installer with no sshd, so Docker accepts the TCP
+/// connection and the client reports "Connection closed".
+pub(crate) fn ssh_unreachable(program: &str, code: Option<i32>, output: &str) -> Option<String> {
+    let stem = std::path::Path::new(program)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(program)
+        .to_ascii_lowercase();
+    if !matches!(stem.as_str(), "ssh" | "scp" | "rsync") || code != Some(255) {
+        return None;
+    }
+    let lower = output.to_ascii_lowercase();
+    let connection = [
+        "connection closed",
+        "connection refused",
+        "connection reset",
+        "connection timed out",
+        "kex_exchange_identification",
+        "no route to host",
+        "could not resolve",
+    ]
+    .iter()
+    .any(|m| lower.contains(m));
+    if !connection && !lower.is_empty() {
+        return None;
+    }
+    Some(
+        "cannot reach macOS over SSH (the VM accepted the connection but no SSH server answered). \
+         If this is a fresh VM, finish the macOS install in a VNC viewer at localhost:5999, \
+         enable Remote Login (System Settings → General → Sharing) and retry"
+            .to_string(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn explains_unreachable_ssh() {
+        let msg = ssh_unreachable(
+            r"C:\Windows\System32\OpenSSH\scp.exe",
+            Some(255),
+            r"C:\Windows\System32\OpenSSH\scp.exe: Connection closed",
+        )
+        .unwrap();
+        assert!(msg.contains("localhost:5999"));
+        assert!(ssh_unreachable("ssh", Some(255), "").is_some());
+        assert!(ssh_unreachable("ssh", Some(255), "Permission denied (publickey)").is_none());
+        assert!(ssh_unreachable("scp", Some(1), "Connection closed").is_none());
+        assert!(ssh_unreachable("tar", Some(255), "Connection closed").is_none());
+        assert_eq!(describe_exit(Some(255)), "exited with code 255");
+        assert_eq!(describe_exit(None), "was terminated before exiting");
+    }
+
     use super::*;
     use crate::project::XcodeContainerKind;
 
