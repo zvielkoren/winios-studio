@@ -5,6 +5,16 @@ version into its GitHub Release notes, so add an entry here before tagging. Star
 version with a short plain paragraph on what the release is about; download links and a
 sign-off are added automatically.
 
+## [1.0.5] - 2026-11-29
+
+Installing macOS Sonoma in the VM now works. VMs were created without the CPU and
+OpenCore settings Sonoma needs, so the installer stopped responding partway through.
+
+### Fixed
+- macOS Sonoma (and Sequoia / Tahoe) VMs no longer hang during install. The VM is now
+  created with the CPU model and OpenCore config that Docker-OSX requires for these
+  releases. VMs created by earlier versions need to be recreated (Guided setup → macOS VM).
+
 ## [1.0.4] - 2026-11-29
 
 Mirroring now works out of the box. UxPlay was the default, but it has no Windows installer,
