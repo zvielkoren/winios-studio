@@ -5,7 +5,7 @@ version into its GitHub Release notes, so add an entry here before tagging. Star
 version with a short plain paragraph on what the release is about; download links and a
 sign-off are added automatically.
 
-## [Unreleased]
+## [1.0.6] - 2026-11-30
 
 New setups connect to a remote Mac by default, such as a macOS VM on your own Proxmox
 server, so the build host no longer uses this PC's CPU and memory. Your installed macOS
