@@ -1,0 +1,59 @@
+name: Release notes
+
+# Copy a version's CHANGELOG.md section into its GitHub Release notes without
+# rebuilding anything. Runs when CHANGELOG.md changes on main (newest version),
+# or by hand for any tag. If the release is still being built, it waits for it.
+
+on:
+  push:
+    branches: [main]
+    paths: [CHANGELOG.md]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to update, e.g. v1.0.3 (empty = newest version in CHANGELOG.md)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update release notes from CHANGELOG.md
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          $tag = $env:INPUT_TAG
+          if (-not $tag) {
+            $m = Select-String -Path CHANGELOG.md -Pattern '^## \[(\d[^\]]*)\]' | Select-Object -First 1
+            if (-not $m) { throw 'No version section found in CHANGELOG.md' }
+            $tag = 'v' + $m.Matches[0].Groups[1].Value
+          }
+          ./.github/scripts/changelog-notes.ps1 -Version $tag -Out release-notes.md
+          if ((Get-Item release-notes.md).Length -eq 0) { throw "CHANGELOG.md has no section for $tag" }
+
+          # The release may still be building (release.yml); wait up to 50 minutes.
+          $deadline = (Get-Date).AddMinutes(50)
+          while ($true) {
+            gh release view $tag *> $null
+            if ($LASTEXITCODE -eq 0) { break }
+            if ((Get-Date) -gt $deadline) { throw "Release $tag was not published in time" }
+            Write-Output "Waiting for release $tag to be published…"
+            Start-Sleep -Seconds 60
+          }
+
+          $repo = $env:GITHUB_REPOSITORY
+          $prev = gh release list --limit 20 --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | .tagName]' | ConvertFrom-Json |
+            Where-Object { $_ -ne $tag } | Select-Object -First 1
+          if ($prev) {
+            Add-Content release-notes.md "`n`n**Full changelog**: https://github.com/$repo/compare/$prev...$tag"
+          }
+          gh release edit $tag --notes-file release-notes.md
+          Write-Output "Updated notes for $tag"

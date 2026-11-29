@@ -205,11 +205,13 @@ cargo tauri build        # MSI / NSIS installers in target/release/bundle
 ### Releasing
 
 1. Bump `version` in the root `Cargo.toml` (the installers take their version from it).
-2. Commit, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
-3. `.github/workflows/release.yml` tests the workspace, builds the NSIS + MSI installers and the
+2. Add a `## [x.y.z]` section to [CHANGELOG.md](CHANGELOG.md); it becomes the release notes.
+3. Commit, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+4. `.github/workflows/release.yml` tests the workspace, builds the NSIS + MSI installers and the
    CLI zip, writes `SHA256SUMS.txt` and publishes the GitHub Release. Tags containing `-`
    (e.g. `v0.3.0-beta.1`) are published as pre-releases and only offered on the pre-release
-   update channel.
+   update channel. Editing CHANGELOG.md later on `main` updates the notes of the newest
+   release (`release-notes.yml`).
 
 The studio uses a three-column Windows 11 dark layout:
 
