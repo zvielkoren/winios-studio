@@ -404,7 +404,6 @@ fn is_executable(path: &Path) -> bool {
     let Ok(meta) = std::fs::metadata(path) else {
         return false;
     };
-
     #[cfg(unix)]
     {
         if !meta.is_file() {
