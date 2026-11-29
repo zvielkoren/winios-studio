@@ -29,3 +29,13 @@ describe("error hints", () => {
     expect(hintFor({ kind: "io", message: "disk full" }, null)).toBeNull();
   });
 });
+
+import { stripXcodeContainer } from "../components/dialogs";
+
+describe("project directory", () => {
+  it("strips a selected .xcodeproj / .xcworkspace", () => {
+    expect(stripXcodeContainer("C:\\Users\\me\\driveapp\\ios\\Runner.xcodeproj")).toBe("C:\\Users\\me\\driveapp\\ios");
+    expect(stripXcodeContainer("/a/App.xcworkspace/")).toBe("/a");
+    expect(stripXcodeContainer("C:\\Users\\me\\driveapp")).toBe("C:\\Users\\me\\driveapp");
+  });
+});

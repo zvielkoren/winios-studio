@@ -5,6 +5,32 @@ use std::path::{Component, Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+/// If `path` points *at* an Xcode container (`Runner.xcodeproj` /
+/// `Runner.xcworkspace`), return the directory that contains it; otherwise
+/// return `path` unchanged. Users often pick the `.xcodeproj` itself as the
+/// "project directory".
+pub fn strip_xcode_container(path: &Path) -> PathBuf {
+    let is_container = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        e.eq_ignore_ascii_case("xcodeproj") || e.eq_ignore_ascii_case("xcworkspace")
+    });
+    match (is_container, path.parent()) {
+        (true, Some(parent)) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
+        _ => path.to_path_buf(),
+    }
+}
+
+/// The Flutter project root to try when `dir` is a Flutter app's `ios/` folder
+/// (the caller confirms by checking for `pubspec.yaml` there).
+pub fn flutter_root_candidate(dir: &Path) -> Option<PathBuf> {
+    let name = dir.file_name()?.to_str()?;
+    if !name.eq_ignore_ascii_case("ios") {
+        return None;
+    }
+    dir.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+}
+
 /// Kind of Xcode container passed to `xcodebuild`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -255,6 +281,27 @@ mod tests {
 
     fn v(items: &[&str]) -> Vec<String> {
         items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn normalizes_xcode_container_and_ios_dir() {
+        let proj = Path::new("/home/me/driveapp/ios/Runner.xcodeproj");
+        let ios = strip_xcode_container(proj);
+        assert_eq!(ios, Path::new("/home/me/driveapp/ios"));
+        assert_eq!(
+            strip_xcode_container(Path::new("/a/App.XCWORKSPACE")),
+            Path::new("/a")
+        );
+        assert_eq!(
+            strip_xcode_container(Path::new("/a/app")),
+            Path::new("/a/app")
+        );
+        assert_eq!(
+            flutter_root_candidate(&ios),
+            Some(PathBuf::from("/home/me/driveapp"))
+        );
+        assert_eq!(flutter_root_candidate(Path::new("/a/app")), None);
+        assert_eq!(flutter_root_candidate(Path::new("ios")), None);
     }
 
     #[test]

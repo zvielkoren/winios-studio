@@ -739,6 +739,7 @@ impl BuildPipeline {
             .clone()
             .or_else(|| self.build.project_dir.clone())
             .ok_or(BuildError::NoProject)?;
+        let project_dir = resolve_project_root(&project_dir, request.kind).await;
         match tokio::fs::metadata(&project_dir).await {
             Ok(m) if m.is_dir() => {}
             _ => return Err(BuildError::ProjectNotFound(project_dir)),
@@ -988,6 +989,24 @@ impl BuildPipeline {
             )),
         }
     }
+}
+
+/// Accept a `.xcodeproj` / `.xcworkspace` path or a Flutter app's `ios/` folder
+/// as the project directory and resolve it to the real project root.
+async fn resolve_project_root(dir: &Path, kind: BuildKind) -> PathBuf {
+    let dir = crate::project::strip_xcode_container(dir);
+    if kind == BuildKind::Flutter {
+        if let Some(root) = crate::project::flutter_root_candidate(&dir) {
+            if tokio::fs::try_exists(root.join("pubspec.yaml"))
+                .await
+                .unwrap_or(false)
+            {
+                tracing::info!(from = %dir.display(), to = %root.display(), "using Flutter project root");
+                return root;
+            }
+        }
+    }
+    dir
 }
 
 #[cfg(test)]

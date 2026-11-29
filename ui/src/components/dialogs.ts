@@ -182,7 +182,7 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
   {
     title: "Build",
     fields: [
-      { label: "Project directory", path: "build.projectDir", kind: "dir" },
+      { label: "Project directory", path: "build.projectDir", kind: "dir", hint: "Flutter: folder with pubspec.yaml · Xcode: folder with the .xcodeproj" },
       { label: "Xcode scheme", path: "build.scheme", kind: "text", hint: "xcodebuild only" },
       { label: "Flutter flavor", path: "build.flutterFlavor", kind: "text" },
       { label: "Export method", path: "build.exportMethod", kind: "select", options: [["development", "Development"], ["ad-hoc", "Ad hoc"], ["app-store", "App Store"], ["enterprise", "Enterprise"]] },
@@ -233,6 +233,11 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
     ],
   },
 ];
+
+/** `…\ios\Runner.xcodeproj` → `…\ios` (the build pipeline also maps a Flutter `ios` folder to its root). */
+export function stripXcodeContainer(path: string): string {
+  return path.replace(/[\\/][^\\/]+\.(xcodeproj|xcworkspace)[\\/]?$/i, "") || path;
+}
 
 function getPath(obj: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), obj);
@@ -336,14 +341,16 @@ export class SettingsDialog {
         inp.value = typeof value === "string" ? value : "";
         // Optional fields become `null` when emptied.
         const nullable = value === null || !REQUIRED_TEXT.has(f.path);
-        inp.addEventListener("input", () => setPath(draft, f.path, inp.value.trim() === "" && nullable ? null : inp.value.trim()));
+        const clean = (v: string) => (f.kind === "dir" ? stripXcodeContainer(v.trim()) : v.trim());
+        inp.addEventListener("input", () => setPath(draft, f.path, inp.value.trim() === "" && nullable ? null : clean(inp.value)));
+        if (f.kind === "dir") inp.addEventListener("change", () => (inp.value = clean(inp.value)));
         if (f.kind === "dir") {
           const browse = h("button", { class: "btn btn-sm" }, "Browse…");
           browse.addEventListener("click", async () => {
             const dir = await this.ctx.run("Browse", () => this.ctx.backend.pickDirectory(f.label));
             if (dir) {
-              inp.value = dir;
-              setPath(draft, f.path, dir);
+              inp.value = clean(dir);
+              setPath(draft, f.path, inp.value);
             }
           });
           control = h("div", { class: "flex gap-2" }, inp, browse);
