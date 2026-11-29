@@ -23,6 +23,8 @@ import type {
   MirrorFramePayload,
   MirrorStatus,
   SyslogEntry,
+  GuidedStatus,
+  ProvisionReport,
   TouchGesture,
   UpdateStatus,
   VmPhase,
@@ -156,6 +158,20 @@ export class MockBackend implements Backend {
   private readonly started = performance.now();
   private config = defaultConfig();
   private threshold = -30;
+  /** Demo guided-setup state: an old VM without console, macOS not installed. */
+  private guided: GuidedStatus = {
+    containerExists: true,
+    consolePublished: false,
+    vmPhase: "booting",
+    ssh: "unreachable",
+    keyConfigured: false,
+    vncViewer: null,
+    vncAddress: "localhost:5999",
+    sshUser: "user",
+    iphones: [{ busid: "1-9", vid: "05ac", pid: "12a8", description: "Apple Mobile Device USB Composite Device", state: "notShared" }],
+    warnings: [],
+  };
+  private provisionRuns = 0;
   private vmPhase: VmPhase = "stopped";
   private syslogOn = false;
   private syslogSeq = 0;
@@ -212,6 +228,27 @@ export class MockBackend implements Backend {
 
   private now(): string {
     return new Date().toISOString();
+  }
+
+  private async mockProvision(): Promise<ProvisionReport> {
+    const first = this.provisionRuns++ === 0;
+    const steps: ProvisionReport["steps"] = [];
+    const ids: [string, string][] = [["clt", "Xcode Command Line Tools"], ["homebrew", "Homebrew"], ["cocoapods", "CocoaPods"], ["flutter", "Flutter SDK (stable)"], ["xcode", "Xcode"], ["xcode-config", "Xcode license & first launch"], ["flutter-ios", "Flutter iOS artifacts"]];
+    for (const [id, title] of ids) {
+      if (first && id === "xcode") {
+        steps.push({ id, title, outcome: { state: "needsUser", detail: "Open the App Store inside the VM (VNC console), sign in with your Apple ID and install Xcode, then run setup again." } });
+        continue;
+      }
+      if (first && (id === "xcode-config" || id === "flutter-ios")) {
+        steps.push({ id, title, outcome: { state: "blocked", detail: "needs Xcode" } });
+        continue;
+      }
+      this.emit({ type: "installProgress", payload: { component: `guest-${id}`, message: `Installing ${title}…`, percent: null, done: false } });
+      await sleep(350);
+      this.emit({ type: "installProgress", payload: { component: `guest-${id}`, message: `${title} installed`, percent: 100, done: true } });
+      steps.push({ id, title, outcome: first || id.startsWith("xcode") || id === "flutter-ios" ? { state: "installed" } : { state: "alreadyDone" } });
+    }
+    return { steps };
   }
 
   /** Demo: pretend a newer release exists. */
@@ -660,6 +697,42 @@ export class MockBackend implements Backend {
         this.pushLog("SpringBoard", "info", `Hardware button: ${String(args.button)}`);
         return null;
       }
+      case "guided_status":
+        await sleep(150);
+        return structuredClone(this.guided);
+      case "guided_recreate_vm":
+        for (const [c, m] of [["docker-osx-image", "Pulling sickcodes/docker-osx"], ["macos-recovery", "Downloading macOS recovery from Apple"], ["docker-osx-container", "Creating container winios-macos"]] as const) {
+          for (let p = 0; p <= 100; p += 50) {
+            this.emit({ type: "installProgress", payload: { component: c, message: m, percent: p, done: p === 100 } });
+            await sleep(250);
+          }
+        }
+        this.guided = { ...this.guided, containerExists: true, consolePublished: true, vmPhase: "booting", ssh: "unreachable" };
+        return null;
+      case "guided_boot_vm":
+        this.guided.vmPhase = "booting";
+        return null;
+      case "guided_install_vnc_viewer":
+        await sleep(800);
+        this.guided.vncViewer = "C:\\Program Files\\TigerVNC\\vncviewer.exe";
+        return { checkId: "vnc-viewer", installed: true, message: "TigerVNC Viewer installed", rebootRequired: false };
+      case "guided_open_console":
+        // Demo: pretend macOS gets installed and Remote Login turned on.
+        setTimeout(() => (this.guided.ssh = "needsKey"), 4000);
+        return this.guided.vncViewer;
+      case "guided_authorize": {
+        await sleep(600);
+        if (!String(args.password ?? "")) throw { kind: "invalidArgument", message: "enter the macOS password" };
+        this.guided = { ...this.guided, ssh: "ready", keyConfigured: true, vmPhase: "running" };
+        this.config.vm.sshKeyPath = "C:\\Users\\demo\\AppData\\Local\\WinIOS-Studio\\ssh\\winios_ed25519";
+        return structuredClone(this.config);
+      }
+      case "guided_provision":
+        return this.mockProvision();
+      case "guided_share_iphone":
+        await sleep(700);
+        this.guided.iphones = this.guided.iphones.map((d) => ({ ...d, state: "attached" as const }));
+        return structuredClone(this.guided.iphones);
       case "check_for_updates":
         await sleep(300);
         return this.updateStatus();

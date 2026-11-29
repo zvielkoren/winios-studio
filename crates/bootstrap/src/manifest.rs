@@ -40,6 +40,15 @@ pub const WINGET_PACKAGES: &[WingetPackage] = &[
     },
 ];
 
+/// Optional VNC viewer for the macOS VM console (not a doctor check; installed
+/// on demand by the guided setup).
+pub const VNC_VIEWER: WingetPackage = WingetPackage {
+    check_id: "vnc-viewer",
+    component: "TigerVNC Viewer",
+    id: "TigerVNC.TigerVNC",
+    reboot_required: false,
+};
+
 /// A `.zip` release archive extracted (flattened) into the WinIOS `bin` directory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DownloadAsset {

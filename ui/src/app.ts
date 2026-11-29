@@ -12,6 +12,7 @@ import { MirrorPanel } from "./components/mirror-panel";
 import { StatusBar } from "./components/status-bar";
 import { SyslogView } from "./components/syslog-view";
 import { Toasts } from "./components/toasts";
+import { SetupWizard } from "./components/setup-wizard";
 import { UpdateController } from "./components/update";
 import type { Backend } from "./ipc";
 import { LogStore } from "./lib/log-store";
@@ -21,7 +22,7 @@ import type { AppConfig, AppEvent, SyslogEntry } from "./types";
 
 export async function mountApp(root: HTMLElement, backend: Backend): Promise<void> {
   const toasts = new Toasts();
-  const nav: AppContext["nav"] = { settings: () => {}, doctor: () => {} };
+  const nav: AppContext["nav"] = { settings: () => {}, doctor: () => {}, setup: () => {} };
   const ctx: AppContext = {
     backend,
     store: new Store(initialState()),
@@ -57,9 +58,12 @@ export async function mountApp(root: HTMLElement, backend: Backend): Promise<voi
   const settings = new SettingsDialog(ctx, applyConfig);
   nav.settings = () => void settings.open();
   nav.doctor = () => doctor.open();
+  const wizard = new SetupWizard(ctx);
+  nav.setup = () => void wizard.open();
   const actions = new ActionsPanel(ctx, {
     openDoctor: () => doctor.open(),
     openSettings: () => void settings.open(),
+    openSetup: () => void wizard.open(),
     thresholdDb: () => graph.threshold,
   });
   const status = new StatusBar(ctx);
@@ -117,6 +121,7 @@ export async function mountApp(root: HTMLElement, backend: Backend): Promise<voi
           break;
         case "installProgress":
           updates.onEvent(ev);
+          wizard.onEvent(ev);
           stateEvents.push(ev);
           break;
         default:
@@ -180,6 +185,16 @@ export async function mountApp(root: HTMLElement, backend: Backend): Promise<voi
     }));
   }
   for (const w of devices?.warnings ?? []) toasts.show("warning", "Devices", w);
+
+  // Nudge towards guided setup until macOS is reachable with the WinIOS key.
+  void backend
+    .invoke("guided_status", {})
+    .then((g) => {
+      if (!(g.ssh === "ready" && g.keyConfigured)) {
+        toasts.show("info", "Finish setting up", "macOS isn't ready for builds yet — guided setup takes you through the remaining steps.", 12000, { label: "Open guided setup", run: () => void wizard.open() });
+      }
+    })
+    .catch(() => undefined);
 
   // Respects updates.checkOnStartup / checkIntervalHours; silent on failure.
   void updates.check(false);

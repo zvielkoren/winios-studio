@@ -469,6 +469,24 @@ impl UpdateChecker {
     }
 }
 
+/// The only GitHub repository release builds take updates from.
+pub const OFFICIAL_REPOSITORY: &str = "zvielkoren/winios-studio";
+
+/// GitHub REST API used by release builds.
+pub const OFFICIAL_API_BASE_URL: &str = "https://api.github.com";
+
+/// `cfg` with the update source pinned to [`OFFICIAL_REPOSITORY`] /
+/// [`OFFICIAL_API_BASE_URL`]. The updater downloads and runs installers, so the
+/// source must not be redirectable through `config.toml`; only the channel,
+/// schedule and skipped version stay user-controlled.
+pub fn pinned(cfg: UpdateConfig) -> UpdateConfig {
+    UpdateConfig {
+        repository: OFFICIAL_REPOSITORY.to_string(),
+        api_base_url: OFFICIAL_API_BASE_URL.to_string(),
+        ..cfg
+    }
+}
+
 /// Default directory for downloaded installers: `%LOCALAPPDATA%\WinIOS-Studio\cache\updates`.
 pub fn default_download_dir() -> Result<PathBuf> {
     Ok(winios_core::paths::cache_dir()?.join("updates"))
@@ -477,6 +495,20 @@ pub fn default_download_dir() -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pinned_ignores_configured_source() {
+        let cfg = UpdateConfig {
+            repository: "evil/fork".into(),
+            api_base_url: "http://attacker.invalid".into(),
+            channel: winios_core::UpdateChannel::Prerelease,
+            ..UpdateConfig::default()
+        };
+        let p = pinned(cfg);
+        assert_eq!(p.repository, OFFICIAL_REPOSITORY);
+        assert_eq!(p.api_base_url, OFFICIAL_API_BASE_URL);
+        assert_eq!(p.channel, winios_core::UpdateChannel::Prerelease);
+    }
 
     fn rel(tag: &str, prerelease: bool, draft: bool) -> GhRelease {
         GhRelease {

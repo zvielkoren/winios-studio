@@ -39,3 +39,46 @@ describe("project directory", () => {
     expect(stripXcodeContainer("C:\\Users\\me\\driveapp")).toBe("C:\\Users\\me\\driveapp");
   });
 });
+
+import { wizardSteps } from "../components/setup-wizard";
+import type { GuidedStatus } from "../types";
+
+describe("guided setup steps", () => {
+  const base: GuidedStatus = {
+    containerExists: true,
+    consolePublished: true,
+    vmPhase: "booting",
+    ssh: "unreachable",
+    keyConfigured: false,
+    vncViewer: null,
+    vncAddress: "localhost:5999",
+    sshUser: "user",
+    iphones: [],
+    warnings: [],
+  };
+
+  it("asks to recreate a VM without console first", () => {
+    expect(wizardSteps({ ...base, consolePublished: false }, null).slice(0, 3)).toEqual(["active", "waiting", "waiting"]);
+  });
+
+  it("moves from install to connect to tools", () => {
+    expect(wizardSteps(base, null).slice(0, 3)).toEqual(["done", "active", "waiting"]);
+    expect(wizardSteps({ ...base, ssh: "needsKey" }, null).slice(0, 4)).toEqual(["done", "done", "active", "waiting"]);
+    const ready = { ...base, ssh: "ready" as const, keyConfigured: true, vmPhase: "running" as const };
+    expect(wizardSteps(ready, null)[3]).toBe("active");
+    expect(wizardSteps(ready, { steps: [{ id: "a", title: "A", outcome: { state: "installed" } }] })[3]).toBe("done");
+    expect(wizardSteps(ready, { steps: [{ id: "a", title: "A", outcome: { state: "failed", detail: "x" } }] })[3]).toBe("error");
+  });
+
+  it("tracks the iPhone", () => {
+    const dev = { busid: "1-9", vid: "05ac", pid: "12a8", description: "iPhone", state: "notShared" as const };
+    expect(wizardSteps({ ...base, iphones: [dev] }, null)[4]).toBe("active");
+    expect(wizardSteps({ ...base, iphones: [{ ...dev, state: "attached" }] }, null)[4]).toBe("done");
+  });
+});
+
+it("routes the macOS-not-ready build error to guided setup", async () => {
+  const { hintFor } = await import("./hints");
+  const h = hintFor({ kind: "build", message: "build failed at stage syncingSources: cannot reach macOS over SSH (…)" }, null);
+  expect(h?.action?.target).toBe("setup");
+});

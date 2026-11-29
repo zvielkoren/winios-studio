@@ -38,6 +38,38 @@ pub fn bind_spec(busid: &str) -> CommandSpec {
         .timeout(MUTATE_TIMEOUT)
 }
 
+/// Whether `busid` looks like a usbipd bus id (`1-9`, `2-1.3`).
+pub fn is_valid_busid(busid: &str) -> bool {
+    let mut parts = busid.splitn(2, '-');
+    let (Some(bus), Some(port)) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    !bus.is_empty()
+        && bus.chars().all(|c| c.is_ascii_digit())
+        && !port.is_empty()
+        && port
+            .split('.')
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// `usbipd bind --busid <busid>` run through a Windows UAC prompt
+/// (`Start-Process -Verb RunAs -Wait`). Returns `None` for a malformed bus id.
+/// Exits non-zero when the user declines the prompt.
+pub fn bind_elevated_spec(busid: &str) -> Option<CommandSpec> {
+    if !is_valid_busid(busid) {
+        return None;
+    }
+    let script = format!(
+        "$p = Start-Process -FilePath usbipd -ArgumentList 'bind','--busid','{busid}' -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode"
+    );
+    Some(
+        CommandSpec::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command"])
+            .arg(script)
+            .timeout(Duration::from_secs(300)),
+    )
+}
+
 /// `usbipd attach --wsl --busid <busid>`.
 ///
 /// usbipd-win 4.x attaches to the single WSL2 utility VM shared by every distro, so
@@ -236,6 +268,21 @@ pub fn is_already_attached(output: &CommandOutput) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn elevated_bind_spec() {
+        assert!(is_valid_busid("1-9"));
+        assert!(is_valid_busid("2-1.3"));
+        assert!(!is_valid_busid("1-9'; calc"));
+        assert!(!is_valid_busid("x-1"));
+        assert!(!is_valid_busid("1-"));
+        let spec = bind_elevated_spec("1-9").unwrap();
+        assert_eq!(spec.program, "powershell");
+        let script = spec.args.last().unwrap();
+        assert!(script.contains("'bind','--busid','1-9'"));
+        assert!(script.contains("-Verb RunAs"));
+        assert!(bind_elevated_spec("1-9;x").is_none());
+    }
 
     const LIST: &str = include_str!("../tests/fixtures/usbipd_list_v4.txt");
     const STATE: &str = include_str!("../tests/fixtures/usbipd_state.json");

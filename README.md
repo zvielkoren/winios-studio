@@ -254,8 +254,10 @@ defaultThresholdDb = -30.0
 checkOnStartup = true
 checkIntervalHours = 24
 channel = "stable"          # or "prerelease"
-repository = "zvielkoren/winios-studio"
 ```
+
+Updates always come from the official `zvielkoren/winios-studio` releases; the source is built
+into the app and can't be changed through the config.
 
 ## Known limitations & troubleshooting
 

@@ -12,6 +12,8 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod docker;
+mod guided;
+pub mod provision;
 pub mod recovery;
 pub mod ssh;
 pub mod stats;
@@ -32,6 +34,8 @@ use winios_core::{
 pub use docker::{
     create_args, parse_inspect_state, vm_state_for, ContainerState, CreateOptions, PullProgress,
 };
+pub use guided::{ssh_dir, SshKeyPair};
+pub use provision::{GuestSshStatus, ProvisionReport, ProvisionStepResult, StepOutcome};
 pub use recovery::{
     find_release, MacOsRelease, RecoveryClient, RecoveryFiles, RecoveryImageInfo, MACOS_RELEASES,
 };

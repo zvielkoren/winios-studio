@@ -21,6 +21,7 @@ import { h, icon, ICONS, setText } from "./dom";
 export interface ActionsCallbacks {
   openDoctor(): void;
   openSettings(): void;
+  openSetup(): void;
   thresholdDb(): number;
 }
 
@@ -209,7 +210,8 @@ export class ActionsPanel {
 
     const toolsCard = h(
       "div",
-      { class: "flex gap-2" },
+      { class: "flex flex-wrap gap-2" },
+      h("button", { class: "btn btn-accent w-full", on: { click: () => cb.openSetup() } }, icon(ICONS.bolt, 14), "Guided setup"),
       h("button", { class: "btn flex-1", on: { click: () => cb.openDoctor() } }, icon(ICONS.stethoscope, 14), "Doctor & Setup"),
       h("button", { class: "btn flex-1", on: { click: () => cb.openSettings() } }, icon(ICONS.settings, 14), "Settings"),
     );
@@ -355,7 +357,7 @@ export class ActionsPanel {
   private renderVm(s: StudioState): void {
     this.vmBadge.className = `badge tone-${vmTone(s.vm.phase)}`;
     setText(this.vmBadge, VM_PHASE_LABEL[s.vm.phase]);
-    setText(this.vmMessage, s.vm.message ?? (s.vm.phase === "notInstalled" ? "Run Doctor & Setup to create the macOS container" : ""));
+    setText(this.vmMessage, s.vm.message ?? (s.vm.phase === "notInstalled" ? "Open Guided setup to create the macOS VM" : ""));
     const t = s.vmTelemetry;
     const live = s.vm.phase === "running" && t !== null;
     setText(this.cpuValue, live && t ? formatPercent(t.cpuPercent, 0) : "—");

@@ -7,7 +7,7 @@
 import type { AppConfig, CommandError } from "../types";
 
 /** Where a hint's action button should take the user. */
-export type HintTarget = "settings" | "doctor";
+export type HintTarget = "settings" | "doctor" | "setup";
 
 export interface ErrorHint {
   title: string;
@@ -41,6 +41,13 @@ export function hintFor(err: CommandError, config: AppConfig | null): ErrorHint 
       title: bin ? `${bin} is not installed` : "A required tool is missing",
       message: "Run Doctor & Setup to install missing tools, or add the binary to PATH.",
       action: { label: "Open Doctor", target: "doctor" },
+    };
+  }
+  if (/cannot reach macOS over SSH|macOS did not become reachable over SSH/i.test(err.message)) {
+    return {
+      title: "macOS isn't ready yet",
+      message: "The VM is up but macOS isn't answering SSH — it still needs to be installed and connected. Guided setup walks you through it.",
+      action: { label: "Open guided setup", target: "setup" },
     };
   }
   if (err.kind === "wda" && isConnectionFailure(err.message)) {

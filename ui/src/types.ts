@@ -531,6 +531,42 @@ export interface UpdateStatus {
   checkedAt: string;
 }
 
+// ---------------------------------------------------------------------------
+// Guided setup (src-tauri/src/guided.rs, winios_vm_engine::provision)
+// ---------------------------------------------------------------------------
+
+export type GuestSshStatus = "unreachable" | "needsKey" | "ready";
+
+export type StepOutcome =
+  | { state: "alreadyDone" }
+  | { state: "installed" }
+  | { state: "needsUser"; detail: string }
+  | { state: "blocked"; detail: string }
+  | { state: "failed"; detail: string };
+
+export interface ProvisionStepResult {
+  id: string;
+  title: string;
+  outcome: StepOutcome;
+}
+
+export interface ProvisionReport {
+  steps: ProvisionStepResult[];
+}
+
+export interface GuidedStatus {
+  containerExists: boolean;
+  consolePublished: boolean | null;
+  vmPhase: VmPhase;
+  ssh: GuestSshStatus | null;
+  keyConfigured: boolean;
+  vncViewer: string | null;
+  vncAddress: string;
+  sshUser: string;
+  iphones: UsbipdDevice[];
+  warnings: string[];
+}
+
 type NoArgs = Record<string, never>;
 
 /** Typed map of every Tauri command: name → (args, result). */
@@ -567,6 +603,14 @@ export interface Commands {
   check_for_updates: { args: { force: boolean }; result: UpdateStatus | null };
   install_update: { args: NoArgs; result: UpdateStatus };
   skip_update: { args: { version: string }; result: AppConfig };
+  guided_status: { args: NoArgs; result: GuidedStatus };
+  guided_recreate_vm: { args: NoArgs; result: null };
+  guided_boot_vm: { args: NoArgs; result: null };
+  guided_open_console: { args: NoArgs; result: string | null };
+  guided_install_vnc_viewer: { args: NoArgs; result: InstallOutcome };
+  guided_authorize: { args: { password: string; grantSudo: boolean }; result: AppConfig };
+  guided_provision: { args: NoArgs; result: ProvisionReport };
+  guided_share_iphone: { args: NoArgs; result: UsbipdDevice[] };
 }
 
 export type CommandName = keyof Commands;

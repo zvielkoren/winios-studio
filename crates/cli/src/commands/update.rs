@@ -106,7 +106,7 @@ pub async fn run(ctx: &AppContext, args: &UpdateArgs) -> anyhow::Result<u8> {
     if args.prerelease {
         cfg.channel = UpdateChannel::Prerelease;
     }
-    let checker = UpdateChecker::new(cfg, env!("CARGO_PKG_VERSION"))?;
+    let checker = UpdateChecker::new(winios_updater::pinned(cfg), env!("CARGO_PKG_VERSION"))?;
     let spinner = ctx.ui.spinner("Checking for updates…");
     let result = checker.check().await;
     spinner.finish_and_clear();

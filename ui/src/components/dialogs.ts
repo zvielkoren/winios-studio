@@ -176,7 +176,7 @@ interface FieldDef {
 }
 
 /** Text fields that must stay strings (never become `null` when emptied). */
-const REQUIRED_TEXT = new Set(["mirror.wdaUrl", "updates.repository", "updates.apiBaseUrl"]);
+const REQUIRED_TEXT = new Set(["mirror.wdaUrl"]);
 
 const SECTIONS: { title: string; fields: FieldDef[] }[] = [
   {
@@ -229,7 +229,6 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
       { label: "Check on startup", path: "updates.checkOnStartup", kind: "bool" },
       { label: "Check interval (hours)", path: "updates.checkIntervalHours", kind: "number", hint: "1–720" },
       { label: "Channel", path: "updates.channel", kind: "select", options: [["stable", "Stable"], ["prerelease", "Pre-release"]] },
-      { label: "GitHub repository", path: "updates.repository", kind: "text", hint: "owner/name whose Releases are checked" },
     ],
   },
 ];

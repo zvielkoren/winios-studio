@@ -313,6 +313,12 @@ impl Installer {
             .timeout(INSTALL_TIMEOUT)
     }
 
+    /// Install one winget package on demand (e.g. [`crate::manifest::VNC_VIEWER`]).
+    #[tracing::instrument(skip(self))]
+    pub async fn install_package(&self, package: &WingetPackage) -> InstallOutcome {
+        self.install_winget(package.check_id, package).await
+    }
+
     async fn install_winget(&self, check_id: &str, package: &WingetPackage) -> InstallOutcome {
         use winget_codes as wc;
         let component = package.component;

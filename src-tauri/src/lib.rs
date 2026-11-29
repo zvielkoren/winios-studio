@@ -16,6 +16,7 @@ pub mod commands;
 pub mod error;
 pub mod events;
 pub mod export;
+pub mod guided;
 pub mod mirror;
 pub mod state;
 pub mod updates;
@@ -118,6 +119,14 @@ pub fn run() {
             updates::check_for_updates,
             updates::install_update,
             updates::skip_update,
+            guided::guided_status,
+            guided::guided_recreate_vm,
+            guided::guided_boot_vm,
+            guided::guided_open_console,
+            guided::guided_install_vnc_viewer,
+            guided::guided_authorize,
+            guided::guided_provision,
+            guided::guided_share_iphone,
         ])
         .build(tauri::generate_context!());
 

@@ -29,7 +29,10 @@ pub const UPDATE_COMPONENT: &str = "app-update";
 pub struct UpdateGuard(AtomicBool);
 
 fn checker(cfg: UpdateConfig) -> CommandResult<UpdateChecker> {
-    Ok(UpdateChecker::new(cfg, env!("CARGO_PKG_VERSION"))?)
+    Ok(UpdateChecker::new(
+        winios_updater::pinned(cfg),
+        env!("CARGO_PKG_VERSION"),
+    )?)
 }
 
 async fn record(status: &UpdateStatus) {

@@ -443,6 +443,40 @@ impl UsbBridge {
         }
     }
 
+    /// Share every not-yet-shared Apple device with WSL through **one Windows
+    /// administrator (UAC) prompt per device**, then attach them all.
+    #[tracing::instrument(skip(self))]
+    pub async fn share_iphones_elevated(&self) -> Result<Vec<UsbipdDevice>> {
+        let devices = self.list_usb_devices().await?;
+        for dev in devices.iter().filter(|d| {
+            is_vendor(d, &self.config.apple_vendor_id) && d.state == UsbLinkState::NotShared
+        }) {
+            let spec = usbipd::bind_elevated_spec(&dev.busid).ok_or_else(|| {
+                UsbError::Usbipd(format!("unexpected USB bus id `{}`", dev.busid))
+            })?;
+            info!(busid = %dev.busid, "asking for administrator rights to share the device");
+            let out = self.runner.run(&spec).await?;
+            if !out.success() {
+                let text = format!("{}{}", out.stdout, out.stderr).to_ascii_lowercase();
+                return Err(UsbError::Usbipd(
+                    if text.contains("canceled by the user")
+                        || text.contains("cancelled by the user")
+                    {
+                        "administrator permission was declined — the iPhone stays unshared".into()
+                    } else {
+                        format!(
+                        "sharing {} failed (exit {:?}); try in an admin terminal: usbipd bind --busid {}",
+                        dev.busid, out.code, dev.busid
+                    )
+                    },
+                ));
+            }
+            self.bus
+                .publish(AppEvent::UsbLink(link_status(dev, UsbLinkState::Shared)));
+        }
+        self.attach_iphones().await
+    }
+
     /// Bind (if needed) and attach one device, publishing `UsbLink` / `DeviceStatus`.
     async fn attach_device(&self, mut dev: UsbipdDevice) -> Result<UsbipdDevice> {
         if dev.state == UsbLinkState::Attached {

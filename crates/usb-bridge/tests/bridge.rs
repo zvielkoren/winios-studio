@@ -796,3 +796,46 @@ async fn watcher_exits_promptly_on_cancel() {
         .unwrap()
         .unwrap();
 }
+
+#[tokio::test]
+async fn share_elevated_asks_uac_once_per_unshared_iphone() {
+    let (mock, bridge, _) = setup(None);
+    let list = "Connected:\nBUSID  VID:PID    DEVICE                                    STATE\n\
+                1-3    046d:c52b  Logitech USB Input Device                 Not shared\n\
+                1-9    05ac:12a8  Apple Mobile Device USB Composite Device  Not shared\n";
+    mock.on("usbipd", &["state"], CommandOutput::failed(1, "unknown"));
+    mock.on("usbipd", &["list"], CommandOutput::ok(list));
+    mock.on("powershell", &[], CommandOutput::ok(""));
+    mock.on("usbipd", &["bind"], CommandOutput::ok(""));
+    mock.on("usbipd", &["attach"], CommandOutput::ok(""));
+    let attached = bridge.share_iphones_elevated().await.unwrap();
+    assert_eq!(attached.len(), 1);
+    assert_eq!(mock.call_count("powershell", &[]), 1);
+    let ps = mock
+        .calls()
+        .into_iter()
+        .find(|c| c.program == "powershell")
+        .unwrap();
+    assert!(ps
+        .args
+        .last()
+        .unwrap()
+        .contains("'bind','--busid','1-9' -Verb RunAs"));
+}
+
+#[tokio::test]
+async fn share_elevated_reports_declined_prompt() {
+    let (mock, bridge, _) = setup(None);
+    let list = "Connected:\nBUSID  VID:PID    DEVICE                                    STATE\n\
+                1-9    05ac:12a8  Apple Mobile Device USB Composite Device  Not shared\n";
+    mock.on("usbipd", &["state"], CommandOutput::failed(1, "unknown"));
+    mock.on("usbipd", &["list"], CommandOutput::ok(list));
+    mock.on_fail(
+        "powershell",
+        &[],
+        1,
+        "Start-Process : This command cannot be run due to the error: The operation was canceled by the user.",
+    );
+    let err = bridge.share_iphones_elevated().await.unwrap_err();
+    assert!(err.to_string().contains("declined"), "{err}");
+}
