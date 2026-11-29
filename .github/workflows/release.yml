@@ -69,6 +69,8 @@ jobs:
           $cli = New-Item -ItemType Directory -Force cli-staging
           Copy-Item target/release/winios.exe, LICENSE, README.md $cli
           Compress-Archive -Path "$cli/*" -DestinationPath "$out/winios-cli-$env:VERSION-x86_64-pc-windows-msvc.zip"
+          # GitHub turns spaces in asset names into dots; rename first so SHA256SUMS.txt matches.
+          Get-ChildItem $out -File | Where-Object Name -match ' ' | Rename-Item -NewName { $_.Name -replace ' ', '.' }
           Push-Location $out
           Get-ChildItem -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
