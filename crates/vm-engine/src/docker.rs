@@ -192,6 +192,11 @@ pub struct CreateOptions {
     pub headless: bool,
     /// Additional `KEY=VALUE` environment variables.
     pub extra_env: Vec<(String, String)>,
+    /// Keep the macOS disk (and the converted recovery image) in the named volume
+    /// [`disk_volume_name`] instead of inside the container, so recreating the
+    /// container keeps the installed macOS. The volume is prepared by
+    /// [`prepare_disk_args`] before `docker create`.
+    pub persistent_disk: bool,
 }
 
 impl Default for CreateOptions {
@@ -200,8 +205,75 @@ impl Default for CreateOptions {
             recovery_dir: None,
             headless: true,
             extra_env: Vec::new(),
+            persistent_disk: true,
         }
     }
+}
+
+/// Mount point of the persistent disk volume inside the container.
+pub const CONTAINER_DISK_DIR: &str = "/winios/disk";
+/// File name of the macOS system disk (qcow2) in the disk volume.
+pub const DISK_IMAGE_FILE: &str = "mac_hdd_ng.img";
+/// File name of the converted recovery image (qcow2) in the disk volume.
+pub const BASESYSTEM_IMAGE_FILE: &str = "BaseSystem.img";
+/// UID/GID of the `arch` user QEMU runs as inside Docker-OSX.
+const DOCKER_OSX_UID: u32 = 1000;
+
+/// Name of the Docker volume that holds the macOS disk of `container`.
+pub fn disk_volume_name(container: &str) -> String {
+    format!("{container}-disk")
+}
+
+/// Where Docker-OSX's `Launch.sh` reads the recovery image from (hard-coded there;
+/// `BASESYSTEM_IMAGE` only controls its download check).
+pub const DOCKER_OSX_BASESYSTEM_PATH: &str = "/home/arch/OSX-KVM/BaseSystem.img";
+
+/// Shell script run (as root) by [`prepare_disk_args`]: creates the macOS disk at the
+/// configured size unless it exists, converts the cached `BaseSystem.dmg` (when the
+/// cache is mounted at [`CONTAINER_RECOVERY_DIR`]) so Docker-OSX does not download it
+/// again, and hands the files to the `arch` user. Fails when the cache is mounted
+/// but holds no `BaseSystem.dmg`, because the container would then not start.
+///
+/// Docker-OSX itself ignores `SIZE` (its disk is baked into the image), which is why
+/// the disk is created here.
+pub fn disk_prepare_script(disk_gb: u32) -> String {
+    format!(
+        "set -e; cd {CONTAINER_DISK_DIR}; \
+         [ -s {DISK_IMAGE_FILE} ] || qemu-img create -f qcow2 {DISK_IMAGE_FILE} {disk_gb}G; \
+         if [ ! -s {BASESYSTEM_IMAGE_FILE} ] && [ -d {CONTAINER_RECOVERY_DIR} ]; then \
+         qemu-img convert {CONTAINER_RECOVERY_DIR}/BaseSystem.dmg -O qcow2 -c {BASESYSTEM_IMAGE_FILE}.part \
+         && mv {BASESYSTEM_IMAGE_FILE}.part {BASESYSTEM_IMAGE_FILE}; fi; \
+         chown -R {DOCKER_OSX_UID}:{DOCKER_OSX_UID} {CONTAINER_DISK_DIR}"
+    )
+}
+
+/// `docker run` arguments that prepare the persistent disk volume (see
+/// [`disk_prepare_script`]). Safe to run repeatedly: existing files are kept.
+pub fn prepare_disk_args(config: &VmConfig, recovery_dir: Option<&std::path::Path>) -> Vec<String> {
+    let mut args: Vec<String> = vec![
+        "run".into(),
+        "--rm".into(),
+        "--user".into(),
+        "root".into(),
+        "--entrypoint".into(),
+        "/bin/bash".into(),
+        "-v".into(),
+        format!(
+            "{}:{CONTAINER_DISK_DIR}",
+            disk_volume_name(&config.container_name)
+        ),
+    ];
+    if let Some(dir) = recovery_dir {
+        args.push("-v".into());
+        args.push(format!(
+            "{}:{CONTAINER_RECOVERY_DIR}:ro",
+            docker_desktop_path(dir)
+        ));
+    }
+    args.push(config.image.clone());
+    args.push("-c".into());
+    args.push(disk_prepare_script(config.disk_gb));
+    args
 }
 
 /// OpenCore config with serial generation, used by Monterey and Ventura.
@@ -215,11 +287,16 @@ pub const CPU_SONOMA: &str = "Haswell-noTSX";
 /// CPUID flags Docker-OSX requires for Sonoma and later.
 pub const CPUID_FLAGS_SONOMA: &str = "kvm=on,vendor=GenuineIntel,+invtsc,vmware-cpuid-freq=on";
 
+/// QEMU network card for Sonoma and later. Docker-OSX defaults to an e1000, which
+/// these releases have no driver for (no network, so "Reinstall macOS" fails).
+pub const NETWORKING_SONOMA: &str = "vmxnet3";
+
 /// Release-specific Docker-OSX environment (from the Docker-OSX README).
 ///
 /// Sonoma, Sequoia and Tahoe hang at boot (right after the cryptex graft) with
 /// the image's default `Penryn` CPU and generic OpenCore config, so they get
-/// `CPU=Haswell-noTSX`, matching `CPUID_FLAGS` and the Sonoma config. Monterey and
+/// `CPU=Haswell-noTSX`, matching `CPUID_FLAGS` and the Sonoma config, plus a
+/// vmxnet3 network card. Monterey and
 /// Ventura only need the serial-generating config. Older releases use the defaults.
 pub fn release_env(shortname: &str) -> Vec<(&'static str, String)> {
     match shortname.trim().to_ascii_lowercase().as_str() {
@@ -227,6 +304,7 @@ pub fn release_env(shortname: &str) -> Vec<(&'static str, String)> {
             ("CPU", CPU_SONOMA.into()),
             ("CPUID_FLAGS", CPUID_FLAGS_SONOMA.into()),
             ("MASTER_PLIST_URL", MASTER_PLIST_SONOMA.into()),
+            ("NETWORKING", NETWORKING_SONOMA.into()),
         ],
         "monterey" | "ventura" => vec![("MASTER_PLIST_URL", MASTER_PLIST_DEFAULT.into())],
         _ => Vec::new(),
@@ -263,6 +341,12 @@ pub fn create_args(config: &VmConfig, opts: &CreateOptions) -> Vec<String> {
     for (k, v) in release_env(&config.macos_version) {
         env(k, v);
     }
+    if opts.persistent_disk {
+        env(
+            "IMAGE_PATH",
+            format!("{CONTAINER_DISK_DIR}/{DISK_IMAGE_FILE}"),
+        );
+    }
 
     let mut extra = Vec::new();
     if opts.headless {
@@ -291,6 +375,19 @@ pub fn create_args(config: &VmConfig, opts: &CreateOptions) -> Vec<String> {
             "{}:{CONTAINER_RECOVERY_DIR}:ro",
             docker_desktop_path(dir)
         ));
+    }
+    if opts.persistent_disk {
+        let volume = disk_volume_name(&config.container_name);
+        args.push("-v".into());
+        args.push(format!("{volume}:{CONTAINER_DISK_DIR}"));
+        if opts.recovery_dir.is_some() {
+            // prepare_disk_args converted the cached recovery image into the volume;
+            // put it where Launch.sh expects it (also skips Docker-OSX's download).
+            args.push("--mount".into());
+            args.push(format!(
+                "type=volume,src={volume},dst={DOCKER_OSX_BASESYSTEM_PATH},volume-subpath={BASESYSTEM_IMAGE_FILE}"
+            ));
+        }
     }
     args.push(config.image.clone());
     args
@@ -586,7 +683,13 @@ mod tests {
             "-e",
             "MASTER_PLIST_URL=https://raw.githubusercontent.com/sickcodes/osx-serial-generator/master/config-custom-sonoma.plist",
             "-e",
+            "NETWORKING=vmxnet3",
+            "-e",
+            "IMAGE_PATH=/winios/disk/mac_hdd_ng.img",
+            "-e",
             "EXTRA=-display none -vnc 0.0.0.0:99",
+            "-v",
+            "winios-macos-disk:/winios/disk",
             "sickcodes/docker-osx:latest",
         ]
         .map(String::from)
@@ -612,6 +715,7 @@ mod tests {
             )),
             headless: false,
             extra_env: vec![("NOPICKER".into(), "true".into())],
+            persistent_disk: false,
         };
         let args = create_args(&cfg, &opts);
         let joined = args.join("|");
@@ -634,10 +738,58 @@ mod tests {
         assert!(joined.contains(
             "-v|/run/desktop/mnt/host/c/Users/me/AppData/Local/WinIOS-Studio/cache/recovery/ventura:/winios/recovery:ro|"
         ));
+        assert!(
+            !joined.contains("IMAGE_PATH"),
+            "disk stays in the container"
+        );
+        assert!(!joined.contains("/winios/disk"));
         assert_eq!(
             args.last().map(String::as_str),
             Some("sickcodes/docker-osx:auto")
         );
+    }
+
+    #[test]
+    fn prepare_disk_creates_sized_disk_and_converts_cached_recovery() {
+        let cfg = VmConfig {
+            container_name: "mac".into(),
+            disk_gb: 96,
+            ..VmConfig::default()
+        };
+        let rec = PathBuf::from(r"C:\cache\recovery\sonoma");
+        let args = prepare_disk_args(&cfg, Some(&rec));
+        let joined = args.join("|");
+        assert!(joined.starts_with("run|--rm|--user|root|--entrypoint|/bin/bash|"));
+        assert!(joined.contains("|-v|mac-disk:/winios/disk|"));
+        assert!(joined
+            .contains("|-v|/run/desktop/mnt/host/c/cache/recovery/sonoma:/winios/recovery:ro|"));
+        let script = args.last().unwrap();
+        assert!(
+            script.contains("[ -s mac_hdd_ng.img ] || qemu-img create -f qcow2 mac_hdd_ng.img 96G")
+        );
+        assert!(script.contains("qemu-img convert /winios/recovery/BaseSystem.dmg -O qcow2"));
+        assert!(script.contains("chown -R 1000:1000 /winios/disk"));
+        assert_eq!(args[args.len() - 2], "-c");
+        assert_eq!(args[args.len() - 3], cfg.image);
+
+        let without = prepare_disk_args(&cfg, None).join("|");
+        assert!(!without.contains("/winios/recovery:ro"));
+    }
+
+    #[test]
+    fn persistent_disk_mounts_cached_recovery_where_launch_sh_reads_it() {
+        let opts = CreateOptions {
+            recovery_dir: Some(PathBuf::from(r"C:\cache\recovery\sonoma")),
+            ..CreateOptions::default()
+        };
+        let joined = create_args(&VmConfig::default(), &opts).join("|");
+        assert!(joined.contains("|-e|IMAGE_PATH=/winios/disk/mac_hdd_ng.img|"));
+        assert!(joined.contains(
+            "|--mount|type=volume,src=winios-macos-disk,dst=/home/arch/OSX-KVM/BaseSystem.img,volume-subpath=BaseSystem.img|"
+        ));
+        // Without a cached recovery image Docker-OSX downloads it itself.
+        let none = create_args(&VmConfig::default(), &CreateOptions::default()).join("|");
+        assert!(!none.contains("--mount"));
     }
 
     #[test]
@@ -690,6 +842,10 @@ mod tests {
             assert!(env
                 .iter()
                 .any(|(k, v)| *k == "CPUID_FLAGS" && v.starts_with("kvm=on")));
+            assert!(
+                env.contains(&("NETWORKING", "vmxnet3".into())),
+                "{name}: e1000 has no driver"
+            );
         }
         assert_eq!(
             release_env("ventura"),

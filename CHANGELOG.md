@@ -5,6 +5,55 @@ version into its GitHub Release notes, so add an entry here before tagging. Star
 version with a short plain paragraph on what the release is about; download links and a
 sign-off are added automatically.
 
+## [Unreleased]
+
+New setups connect to a remote Mac by default, such as a macOS VM on your own Proxmox
+server, so the build host no longer uses this PC's CPU and memory. Your installed macOS
+now survives recreating the VM, and setting one up no longer downloads the recovery image
+twice. This release also fixes problems found while installing Sonoma end to end.
+
+### Added
+- **Remote Mac mode (new default).** Settings → macOS VM → “macOS runs on” chooses a
+  remote Mac reached over SSH or the Docker-OSX VM on this PC. Existing installs keep the
+  local VM until you switch. In remote mode WinIOS never starts Docker or WSL. Doctor skips
+  the Docker and KVM checks, and builds copy the project over SSH.
+- **Cloudflare Tunnel.** A remote Mac can be reached through a Cloudflare Tunnel
+  hostname instead of an open port (Settings → macOS VM → “Connect via”). WinIOS runs
+  `ssh` and `scp` through `cloudflared access ssh`, and Doctor checks for `cloudflared`
+  and installs it with winget.
+- **Nginx Proxy Manager.** The same setting works through NPM or another HTTPS reverse
+  proxy. `deploy/ssh-bridge/compose.yaml` runs a small SSH-over-WebSocket bridge next to
+  NPM, which forwards to it as a proxy host with Websockets Support.
+- `deploy/proxmox/create-macos-vm.sh` creates a macOS VM on a Proxmox host, Intel or
+  AMD. It installs macOS 26 Tahoe by default; Tahoe is the last release for Intel, so the
+  newest a PC server can run. It uses the OpenCore-ISO boot image and downloads the
+  recovery image from Apple and verifies it.
+- `deploy/docker-osx/compose.yaml` runs the macOS VM on any Linux server with KVM.
+  `deploy/README.md` covers all three setups (a Mac, Proxmox, Linux) and how to reach
+  each.
+- Guided setup asks which kind of machine runs macOS and shows the matching steps.
+- For a remote Mac, Guided setup turns off SSH password login once the WinIOS key works.
+  A changed host key is reported and never trusted automatically; signing over SSH
+  checks it too.
+- README: a Legal section on what WinIOS contains, what Apple's license allows, and the
+  licenses of the tools it uses.
+
+### Fixed
+- New local Sonoma, Sequoia and Tahoe VMs get the vmxnet3 network card. With
+  Docker-OSX's default e1000 they had no network, so “Reinstall macOS” failed.
+
+### Changed
+- The macOS disk is kept in its own Docker volume (`winios-macos-disk`) instead of inside
+  the container, so recreating the VM keeps macOS. VMs created by earlier versions still
+  keep their disk inside the container.
+- The disk is created at the size set in Settings (default 128 GB). Before, Docker-OSX
+  ignored that setting and always made a 256 GB disk.
+- The recovery image WinIOS downloads from Apple is used directly. Before, Docker-OSX
+  downloaded it a second time when the VM first started.
+- TigerVNC opens the console in shared mode, so it no longer disconnects other viewers.
+- Guided setup says which boot menu entries to pick. “EFI” stays on a black screen;
+  choose “macOS Base System”, then “macOS Installer” after each restart.
+
 ## [1.0.5] - 2026-11-29
 
 Installing macOS Sonoma in the VM now works. VMs were created without the CPU and

@@ -115,6 +115,16 @@ pub fn authorize_script(pubkey: &str, user: &str, grant_sudo: bool) -> Option<St
     Some(s)
 }
 
+/// Turns off password and keyboard-interactive SSH login on macOS (run with the
+/// password on stdin for `sudo -S`). The file sorts before macOS's own
+/// `100-macos.conf`, and sshd keeps the first value it reads. Each new connection
+/// starts a fresh sshd, so no restart is needed.
+pub const DISABLE_PASSWORD_LOGIN_SCRIPT: &str = "sudo -S -p '' /bin/sh -c '\
+printf \"%s\\n\" \"# Added by WinIOS Studio: key-only login for a Mac reachable from the internet\" \
+\"PasswordAuthentication no\" \"KbdInteractiveAuthentication no\" > /tmp/winios-sshd.conf \
+&& install -m 0644 -o root -g wheel /tmp/winios-sshd.conf /etc/ssh/sshd_config.d/000-winios.conf \
+&& rm -f /tmp/winios-sshd.conf && /usr/sbin/sshd -t'";
+
 /// One-off password-authenticated `ssh` (keys disabled). The password reaches
 /// `ssh` via `SSH_ASKPASS` and the remote `sudo -S` via stdin.
 pub fn password_ssh_spec(
@@ -137,6 +147,9 @@ pub fn password_ssh_spec(
             "NumberOfPasswordPrompts=1".into(),
             "-o".into(),
             "ConnectTimeout=15".into(),
+        ])
+        .args(config.ssh_transport_options())
+        .args([
             format!("{}@{}", config.ssh_user, config.ssh_host),
             "--".into(),
             remote_command.to_string(),
@@ -332,10 +345,36 @@ pub const VNC_VIEWERS: &[&str] = &[
     r"C:\Program Files\uvnc bvba\UltraVNC\vncviewer.exe",
 ];
 
+/// Arguments for launching `viewer` on the console.
+///
+/// TigerVNC connects exclusively by default, which makes QEMU drop every other
+/// client (a second viewer, or WinIOS's own console checks), so it is started
+/// with `-Shared=1`.
+pub fn vnc_viewer_args(viewer: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    if viewer.to_ascii_lowercase().contains("tigervnc") {
+        args.push("-Shared=1".to_string());
+    }
+    args.push(crate::docker::vnc_address());
+    args
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn tigervnc_opens_shared() {
+        assert_eq!(
+            vnc_viewer_args(VNC_VIEWERS[0]),
+            vec!["-Shared=1".to_string(), "localhost:5999".to_string()]
+        );
+        assert_eq!(
+            vnc_viewer_args(r"C:\Program Files\RealVNC\VNC Viewer\vncviewer.exe"),
+            vec!["localhost:5999".to_string()]
+        );
+    }
 
     const KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGq2y0d+X/abc= winios-studio";
 

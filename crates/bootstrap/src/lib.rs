@@ -84,6 +84,10 @@ pub struct Doctor {
     bus: Option<EventBus>,
     /// Preferred WSL distro for Linux-side checks (see [`Doctor::with_wsl_distro`]).
     wsl_distro: Option<String>,
+    /// Whether macOS runs in the local Docker-OSX VM (see [`Doctor::with_local_vm`]).
+    local_vm: bool,
+    /// Whether SSH goes through a Cloudflare Tunnel (see [`Doctor::with_cloudflare_tunnel`]).
+    cloudflare_tunnel: bool,
 }
 
 impl Doctor {
@@ -94,6 +98,8 @@ impl Doctor {
             bin_dir,
             bus,
             wsl_distro: None,
+            local_vm: true,
+            cloudflare_tunnel: false,
         }
     }
 

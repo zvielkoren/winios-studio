@@ -87,6 +87,21 @@ fn pass(id: &str, detail: impl Into<String>) -> DoctorCheck {
     check(id, CheckStatus::Pass, detail, None, false)
 }
 
+/// Checks that only matter for the local Docker-OSX VM.
+fn local_vm_only(id: &str) -> bool {
+    id == ids::DOCKER || id == ids::WSL_KVM
+}
+
+fn not_needed_for_remote_mac(id: &str) -> DoctorCheck {
+    check(
+        id,
+        CheckStatus::Skipped,
+        "not needed: macOS runs on a remote Mac",
+        None,
+        false,
+    )
+}
+
 fn wsl_spec() -> CommandSpec {
     // WSL_UTF8=1 makes modern wsl.exe print UTF-8; older builds still emit UTF-16LE,
     // which the parsers strip.
@@ -108,6 +123,21 @@ impl Doctor {
         self
     }
 
+    /// Whether macOS runs in the local Docker-OSX VM (default). With `false`
+    /// (a remote Mac), the Docker and KVM checks are reported as skipped, so the
+    /// installer never tries to install Docker Desktop.
+    pub fn with_local_vm(mut self, local_vm: bool) -> Self {
+        self.local_vm = local_vm;
+        self
+    }
+
+    /// Also check for `cloudflared` (appended after [`checks::ids::ALL`]), needed
+    /// when the remote Mac is reached through a Cloudflare Tunnel.
+    pub fn with_cloudflare_tunnel(mut self, enabled: bool) -> Self {
+        self.cloudflare_tunnel = enabled;
+        self
+    }
+
     /// Directory searched for downloaded tool binaries.
     pub fn bin_dir(&self) -> &std::path::Path {
         &self.bin_dir
@@ -119,22 +149,37 @@ impl Doctor {
             let features = refine_features(features, &wsl);
             self.emit(&wsl);
             self.emit(&features);
-            let kvm = self.emit_owned(self.check_wsl_kvm(distro.as_deref()).await);
+            let kvm = if self.local_vm {
+                self.check_wsl_kvm(distro.as_deref()).await
+            } else {
+                not_needed_for_remote_mac(ids::WSL_KVM)
+            };
+            let kvm = self.emit_owned(kvm);
             (features, wsl, kvm)
         };
         let (win, virt, (features, wsl, kvm), docker, usbipd, imd, zsign, winget) = tokio::join!(
             async { self.emit_owned(self.check_windows_version().await) },
             async { self.emit_owned(self.check_virtualization().await) },
             wsl_and_features,
-            async { self.emit_owned(self.check_docker().await) },
+            async {
+                self.emit_owned(if self.local_vm {
+                    self.check_docker().await
+                } else {
+                    not_needed_for_remote_mac(ids::DOCKER)
+                })
+            },
             async { self.emit_owned(self.check_usbipd().await) },
             async { self.emit_owned(self.check_libimobiledevice().await) },
             async { self.emit_owned(self.check_zsign().await) },
             async { self.emit_owned(self.check_winget().await) },
         );
-        vec![
+        let mut all = vec![
             win, virt, features, wsl, kvm, docker, usbipd, imd, zsign, winget,
-        ]
+        ];
+        if self.cloudflare_tunnel {
+            all.push(self.emit_owned(self.check_cloudflared().await));
+        }
+        all
     }
 
     /// Run a single check by its stable id (see [`checks::ids`]). Returns `None`
@@ -142,6 +187,9 @@ impl Doctor {
     /// [`Doctor::run_all`].
     #[tracing::instrument(skip(self))]
     pub async fn run_check(&self, id: &str) -> Option<DoctorCheck> {
+        if !self.local_vm && local_vm_only(id) {
+            return Some(self.emit_owned(not_needed_for_remote_mac(id)));
+        }
         let result = match id {
             ids::WINDOWS_VERSION => self.check_windows_version().await,
             ids::VIRTUALIZATION => self.check_virtualization().await,
@@ -159,6 +207,7 @@ impl Doctor {
             ids::LIBIMOBILEDEVICE => self.check_libimobiledevice().await,
             ids::ZSIGN => self.check_zsign().await,
             ids::WINGET => self.check_winget().await,
+            ids::CLOUDFLARED => self.check_cloudflared().await,
             _ => return None,
         };
         Some(self.emit_owned(result))
@@ -613,6 +662,31 @@ impl Doctor {
                 }
             }
             Probe::Failed(_) => pass(id, "zsign found"),
+        }
+    }
+
+    async fn check_cloudflared(&self) -> DoctorCheck {
+        let id = ids::CLOUDFLARED;
+        match self
+            .probe(CommandSpec::new("cloudflared").arg("--version"))
+            .await
+        {
+            Probe::Missing => check(
+                id,
+                CheckStatus::Fail,
+                "cloudflared not found (needed to reach the Mac through a Cloudflare Tunnel)",
+                Some(
+                    "run `winios setup`, or: winget install --id Cloudflare.cloudflared -e                      (then restart WinIOS Studio so it sees the new PATH)"
+                        .into(),
+                ),
+                true,
+            ),
+            Probe::Failed(e) => check(id, CheckStatus::Warn, e, None, false),
+            Probe::Ran(o) => match checks::parse_tool_version(&format!("{}
+{}", o.stdout, o.stderr)) {
+                Some(v) => pass(id, format!("cloudflared {v}")),
+                None => pass(id, "cloudflared found"),
+            },
         }
     }
 

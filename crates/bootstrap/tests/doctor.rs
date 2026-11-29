@@ -451,3 +451,63 @@ fn doctor_check_serializes_camel_case() {
     assert_eq!(v["type"], "doctorCheck");
     assert_eq!(v["payload"]["autoFixable"], true);
 }
+
+#[tokio::test]
+async fn remote_mac_skips_docker_and_kvm_without_running_them() {
+    let m = Arc::new(MockCommandRunner::new());
+    let checks = Doctor::new(m.clone(), PathBuf::from(r"C:\nonexistent\bin"), None)
+        .with_local_vm(false)
+        .run_all()
+        .await;
+    for id in [ids::DOCKER, ids::WSL_KVM] {
+        let c = find(&checks, id);
+        assert_eq!(c.status, CheckStatus::Skipped, "{c:?}");
+        assert!(
+            !c.auto_fixable,
+            "the installer must not install Docker Desktop"
+        );
+    }
+    assert!(!m.calls().iter().any(|c| c.program == "docker"));
+    // usbipd is still required for the iPhone.
+    assert_eq!(find(&checks, ids::USBIPD).status, CheckStatus::Fail);
+    let single = Doctor::new(m, PathBuf::from(r"C:\nonexistent\bin"), None)
+        .with_local_vm(false)
+        .run_check(ids::DOCKER)
+        .await
+        .unwrap();
+    assert_eq!(single.status, CheckStatus::Skipped);
+}
+
+#[tokio::test]
+async fn cloudflare_tunnel_adds_the_cloudflared_check() {
+    let m = Arc::new(MockCommandRunner::new());
+    m.not_found("cloudflared");
+    let plain = Doctor::new(m.clone(), PathBuf::from(r"C:\nonexistent\bin"), None)
+        .run_all()
+        .await;
+    assert_eq!(plain.len(), ids::ALL.len());
+    assert!(!m.calls().iter().any(|c| c.program == "cloudflared"));
+
+    let checks = Doctor::new(m.clone(), PathBuf::from(r"C:\nonexistent\bin"), None)
+        .with_local_vm(false)
+        .with_cloudflare_tunnel(true)
+        .run_all()
+        .await;
+    assert_eq!(checks.len(), ids::ALL.len() + 1);
+    let c = find(&checks, ids::CLOUDFLARED);
+    assert_eq!(c.status, CheckStatus::Fail);
+    assert!(c.auto_fixable, "installed with winget");
+
+    let ok = Arc::new(MockCommandRunner::new());
+    ok.on(
+        "cloudflared",
+        &["--version"],
+        CommandOutput::ok("cloudflared version 2026.11.0 (built 2026-11-03-1200 UTC)"),
+    );
+    let c = Doctor::new(ok, PathBuf::from(r"C:\nonexistent\bin"), None)
+        .run_check(ids::CLOUDFLARED)
+        .await
+        .unwrap();
+    assert_eq!(c.status, CheckStatus::Pass);
+    assert!(c.detail.contains("2026.11"), "{}", c.detail);
+}

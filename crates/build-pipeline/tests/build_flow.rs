@@ -110,6 +110,7 @@ async fn flutter_build_via_shared_folder() {
     let mock = mock.shared();
 
     let vm = VmConfig {
+        mode: Some(winios_core::VmMode::Local),
         shared_host_dir: Some(shared.clone()),
         ..VmConfig::default()
     };
@@ -587,6 +588,7 @@ async fn project_already_in_shared_folder_skips_sync() {
     mock.on_once("ssh", &[], CommandOutput::ok("** BUILD FAILED **"));
     let mock = mock.shared();
     let vm = VmConfig {
+        mode: Some(winios_core::VmMode::Local),
         shared_host_dir: Some(shared),
         ..VmConfig::default()
     };
@@ -608,4 +610,15 @@ async fn project_already_in_shared_folder_skips_sync() {
         "{err:?}"
     );
     assert!(!mock.was_called("tar", &[]));
+}
+
+#[test]
+fn remote_mac_never_uses_the_shared_folder() {
+    let vm = VmConfig {
+        mode: Some(winios_core::VmMode::Remote),
+        ssh_host: "mac.example.net".into(),
+        shared_host_dir: Some(std::path::PathBuf::from(r"C:\src")),
+        ..VmConfig::default()
+    };
+    assert!(vm.active_shared_host_dir().is_none());
 }

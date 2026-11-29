@@ -24,7 +24,13 @@ fn engine_with(mock: Arc<MockCommandRunner>, cfg: VmConfig) -> (VmEngine, EventB
 }
 
 fn engine(mock: Arc<MockCommandRunner>) -> (VmEngine, EventBus) {
-    engine_with(mock, VmConfig::default())
+    engine_with(
+        mock,
+        VmConfig {
+            mode: Some(winios_core::VmMode::Local),
+            ..VmConfig::default()
+        },
+    )
 }
 
 fn phases(rx: &mut Receiver<AppEvent>) -> Vec<VmPhase> {
@@ -141,8 +147,15 @@ async fn start_times_out() {
     mock.on("docker", &["inspect"], CommandOutput::ok(RUNNING));
     mock.on("ssh", &[], CommandOutput::failed(255, "Connection refused"));
     let bus = EventBus::default();
-    let e = VmEngine::new(mock, VmConfig::default(), bus.clone())
-        .with_boot_policy(BootPolicy::immediate(Duration::from_millis(30)));
+    let e = VmEngine::new(
+        mock,
+        VmConfig {
+            mode: Some(winios_core::VmMode::Local),
+            ..VmConfig::default()
+        },
+        bus.clone(),
+    )
+    .with_boot_policy(BootPolicy::immediate(Duration::from_millis(30)));
     let mut rx = bus.subscribe();
     let err = e.start().await.unwrap_err();
     assert!(matches!(err, VmError::BootTimeout { .. }), "{err:?}");
@@ -164,13 +177,19 @@ async fn start_can_be_cancelled() {
     let mock = MockCommandRunner::new().shared();
     mock.on("docker", &["inspect"], CommandOutput::ok(RUNNING));
     mock.on("ssh", &[], CommandOutput::failed(255, "Connection refused"));
-    let e = VmEngine::new(mock, VmConfig::default(), EventBus::default()).with_boot_policy(
-        BootPolicy {
-            timeout: Duration::from_secs(600),
-            initial_interval: Duration::from_secs(60),
-            ..BootPolicy::default()
+    let e = VmEngine::new(
+        mock,
+        VmConfig {
+            mode: Some(winios_core::VmMode::Local),
+            ..VmConfig::default()
         },
-    );
+        EventBus::default(),
+    )
+    .with_boot_policy(BootPolicy {
+        timeout: Duration::from_secs(600),
+        initial_interval: Duration::from_secs(60),
+        ..BootPolicy::default()
+    });
     let cancel = CancellationToken::new();
     let task = tokio::spawn({
         let e = e.clone();
@@ -317,6 +336,7 @@ async fn exec_runs_over_ssh() {
 async fn mount_shared_runs_mount_script() {
     let cfg = VmConfig {
         shared_host_dir: Some(PathBuf::from(r"C:\Users\me\proj")),
+        mode: Some(winios_core::VmMode::Local),
         ..VmConfig::default()
     };
     let mock = MockCommandRunner::new().shared();

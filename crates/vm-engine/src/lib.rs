@@ -78,6 +78,9 @@ pub enum VmError {
     /// Filesystem error (recovery cache).
     #[error(transparent)]
     Io(#[from] std::io::Error),
+    /// The action only applies to the local VM, but macOS is a remote Mac.
+    #[error("{0}")]
+    RemoteMac(String),
 }
 
 /// Result alias for this crate.
@@ -164,6 +167,8 @@ impl Default for EngineSettings {
 const DOCKER_TIMEOUT: Duration = Duration::from_secs(60);
 const DOCKER_START_TIMEOUT: Duration = Duration::from_secs(180);
 const KVM_CHECK_TIMEOUT: Duration = Duration::from_secs(300);
+/// Creating the disk is instant; converting the ~800 MB recovery image takes a minute or two.
+const DISK_PREPARE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const STDERR_TAIL: usize = 20;
 
 /// Install-progress component ids published during setup.
@@ -393,9 +398,54 @@ impl VmEngine {
     // contract
     // -----------------------------------------------------------------------
 
-    /// Query the current container state.
+    /// `host:port` of the remote Mac, for messages.
+    fn remote_address(&self) -> String {
+        format!("{}:{}", self.config.ssh_host.trim(), self.config.ssh_port)
+    }
+
+    pub(crate) fn remote_only_error(&self, action: &str) -> VmError {
+        VmError::RemoteMac(format!(
+            "macOS runs on a remote Mac ({}); {action} it on that machine (for a Proxmox VM: in the Proxmox web UI)",
+            self.remote_address()
+        ))
+    }
+
+    /// State of a remote Mac: reachable over SSH or not.
+    async fn remote_status(&self) -> Result<VmState> {
+        if self.config.remote_host_missing() {
+            return Ok(VmState {
+                phase: VmPhase::NotInstalled,
+                message: Some(
+                    "enter your Mac's address in Settings → macOS (or switch to the local VM)"
+                        .into(),
+                ),
+            });
+        }
+        Ok(match self.ssh_reachable().await {
+            Ok(true) => VmState {
+                phase: VmPhase::Running,
+                message: None,
+            },
+            Ok(false) => VmState {
+                phase: VmPhase::Stopped,
+                message: Some(format!(
+                    "remote Mac {} is not reachable over SSH",
+                    self.remote_address()
+                )),
+            },
+            Err(e) => VmState {
+                phase: VmPhase::Error,
+                message: Some(format!("cannot probe SSH: {e}")),
+            },
+        })
+    }
+
+    /// Query the current container state (or, for a remote Mac, SSH reachability).
     #[tracing::instrument(skip(self))]
     pub async fn status(&self) -> Result<VmState> {
+        if self.config.is_remote() {
+            return self.remote_status().await;
+        }
         let Some(state) = self.container_state().await? else {
             return Ok(VmState {
                 phase: VmPhase::NotInstalled,
@@ -437,6 +487,12 @@ impl VmEngine {
     }
 
     async fn setup_inner(&self, opts: &SetupOptions, cancel: &CancellationToken) -> Result<()> {
+        if self.config.is_remote() {
+            // Nothing to download or create on this PC; report where macOS is.
+            let state = self.remote_status().await?;
+            self.publish_state(state.phase, state.message);
+            return Ok(());
+        }
         self.publish_state(VmPhase::Downloading, Some("checking Docker Desktop".into()));
         let version = self.check_docker().await?;
         tracing::info!(%version, "docker daemon reachable");
@@ -603,6 +659,22 @@ impl VmEngine {
         if recovery_dir.is_some() {
             opts.recovery_dir = recovery_dir;
         }
+        if opts.persistent_disk {
+            self.publish_progress(
+                components::CONTAINER,
+                format!(
+                    "preparing the macOS disk (volume {})",
+                    docker::disk_volume_name(&self.config.container_name)
+                ),
+                None,
+                false,
+            );
+            self.docker(Self::docker_spec(
+                docker::prepare_disk_args(&self.config, opts.recovery_dir.as_deref()),
+                DISK_PREPARE_TIMEOUT,
+            ))
+            .await?;
+        }
         let spec = Self::docker_spec(create_args(&self.config, &opts), DOCKER_START_TIMEOUT);
         self.publish_progress(
             components::CONTAINER,
@@ -642,6 +714,21 @@ impl VmEngine {
     }
 
     async fn start_inner(&self, cancel: &CancellationToken) -> Result<()> {
+        if self.config.is_remote() {
+            if self.config.remote_host_missing() {
+                return Err(VmError::RemoteMac(
+                    "enter your Mac's address in Settings → macOS first".into(),
+                ));
+            }
+            // A remote Mac is started on its own machine; just wait until it answers.
+            self.publish_state(
+                VmPhase::Booting,
+                Some(format!("connecting to {}", self.remote_address())),
+            );
+            self.wait_for_ssh(cancel).await?;
+            self.publish_state(VmPhase::Running, None);
+            return Ok(());
+        }
         let state = self.container_state().await?.ok_or(VmError::NotInstalled)?;
         if state.running && !state.paused {
             if self.ssh_reachable().await? {
@@ -678,15 +765,17 @@ impl VmEngine {
                 tracing::info!(attempt, elapsed = ?started.elapsed(), "macOS SSH reachable");
                 return Ok(());
             }
-            match self.container_state().await? {
-                None => return Err(VmError::NotInstalled),
-                Some(s) if !s.running => {
-                    let msg = vm_state_for(&s, false)
-                        .message
-                        .unwrap_or_else(|| format!("container status `{}`", s.status));
-                    return Err(VmError::ContainerExited(msg));
+            if !self.config.is_remote() {
+                match self.container_state().await? {
+                    None => return Err(VmError::NotInstalled),
+                    Some(s) if !s.running => {
+                        let msg = vm_state_for(&s, false)
+                            .message
+                            .unwrap_or_else(|| format!("container status `{}`", s.status));
+                        return Err(VmError::ContainerExited(msg));
+                    }
+                    Some(_) => {}
                 }
-                Some(_) => {}
             }
             let now = Instant::now();
             if now >= deadline {
@@ -709,6 +798,9 @@ impl VmEngine {
     /// Gracefully stop the container.
     #[tracing::instrument(skip(self))]
     pub async fn stop(&self) -> Result<()> {
+        if self.config.is_remote() {
+            return Err(self.remote_only_error("shut down"));
+        }
         let state = self.container_state().await?.ok_or(VmError::NotInstalled)?;
         if !state.running {
             self.publish_state(VmPhase::Stopped, None);
@@ -740,6 +832,9 @@ impl VmEngine {
     /// One resource-usage sample.
     #[tracing::instrument(skip(self))]
     pub async fn telemetry(&self) -> Result<VmTelemetry> {
+        if self.config.is_remote() {
+            return Err(self.remote_only_error("monitor resource usage of"));
+        }
         let spec = Self::docker_spec(
             docker::stats_args(&self.config.container_name),
             DOCKER_TIMEOUT,
@@ -756,6 +851,10 @@ impl VmEngine {
     ) -> JoinHandle<()> {
         let engine = self.clone();
         let period = interval.max(Duration::from_millis(1));
+        if self.config.is_remote() {
+            // `docker stats` has nothing to sample for a remote Mac.
+            return tokio::spawn(async {});
+        }
         tokio::spawn(async move {
             let mut ticker = tokio::time::interval(period);
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -835,8 +934,15 @@ mod tests {
     use winios_core::process::mock::MockCommandRunner;
 
     fn engine(mock: Arc<MockCommandRunner>) -> VmEngine {
-        VmEngine::new(mock, VmConfig::default(), EventBus::default())
-            .with_boot_policy(BootPolicy::immediate(Duration::from_millis(50)))
+        VmEngine::new(
+            mock,
+            VmConfig {
+                mode: Some(winios_core::VmMode::Local),
+                ..VmConfig::default()
+            },
+            EventBus::default(),
+        )
+        .with_boot_policy(BootPolicy::immediate(Duration::from_millis(50)))
     }
 
     #[tokio::test]
@@ -880,6 +986,7 @@ mod tests {
     async fn unknown_version_is_rejected() {
         let cfg = VmConfig {
             macos_version: "leopard".into(),
+            mode: Some(winios_core::VmMode::Local),
             ..VmConfig::default()
         };
         let e = VmEngine::new(MockCommandRunner::new().shared(), cfg, EventBus::default());

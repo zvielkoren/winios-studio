@@ -371,7 +371,15 @@ export interface GeneralConfig {
   binDir: string | null;
 }
 
+/** Where macOS runs: a remote Mac over SSH, or the local Docker-OSX VM. */
+export type VmMode = "remote" | "local";
+
+/** How a remote Mac is reached: plain SSH, or SSH through a Cloudflare Tunnel (`cloudflared`). */
+export type SshTransport = "direct" | "cloudflareTunnel";
+
 export interface VmConfig {
+  /** `null`/absent in configs from before 1.0.6, which mean the local VM. */
+  mode?: VmMode | null;
   containerName: string;
   image: string;
   macosVersion: string;
@@ -382,6 +390,8 @@ export interface VmConfig {
   sshPort: number;
   sshUser: string;
   sshKeyPath: string | null;
+  /** Remote Mac only. */
+  sshTransport: SshTransport;
   sharedHostDir: string | null;
   sharedGuestDir: string;
 }
@@ -565,6 +575,12 @@ export interface GuidedStatus {
   sshUser: string;
   iphones: UsbipdDevice[];
   warnings: string[];
+  /** macOS is a remote Mac (e.g. a Proxmox VM), not the local VM. */
+  remote: boolean;
+  /** `host:port` of the remote Mac; `null` until an address is entered. */
+  remoteAddress: string | null;
+  /** SSH to the remote Mac goes through a Cloudflare Tunnel. */
+  cloudflareTunnel: boolean;
 }
 
 type NoArgs = Record<string, never>;

@@ -41,8 +41,11 @@ pub fn sh_quote(s: &str) -> String {
 
 /// `ssh … user@host <remote_command>` for the build VM.
 ///
-/// Host keys are not persisted (Docker-OSX regenerates them on every container
-/// re-creation) and `BatchMode` prevents interactive password prompts.
+/// For the local VM, host keys are not persisted (Docker-OSX regenerates them on
+/// every container re-creation). A remote Mac is reached over a network WinIOS
+/// does not control, so its host key is checked against `known_hosts` (recorded
+/// on first connect, like the rest of WinIOS). `BatchMode` prevents interactive
+/// password prompts.
 pub fn ssh_spec(vm: &VmConfig, remote_command: &str) -> CommandSpec {
     let mut spec = CommandSpec::new("ssh")
         .arg("-p")
@@ -51,14 +54,18 @@ pub fn ssh_spec(vm: &VmConfig, remote_command: &str) -> CommandSpec {
             "-o",
             "BatchMode=yes",
             "-o",
-            "StrictHostKeyChecking=no",
-            "-o",
             "LogLevel=ERROR",
             "-o",
             "ConnectTimeout=15",
-        ])
-        .arg("-o")
-        .arg(format!("UserKnownHostsFile={}", null_device()));
+        ]);
+    spec = if vm.is_remote() {
+        spec.args(["-o", "StrictHostKeyChecking=accept-new"])
+    } else {
+        spec.args(["-o", "StrictHostKeyChecking=no"])
+            .arg("-o")
+            .arg(format!("UserKnownHostsFile={}", null_device()))
+    };
+    spec = spec.args(vm.ssh_transport_options());
     if let Some(key) = &vm.ssh_key_path {
         spec = spec
             .arg("-i")
@@ -198,6 +205,36 @@ mod tests {
         assert!(spec.args.iter().any(|a| a == "-i"));
         assert_eq!(spec.args[spec.args.len() - 2], "user@127.0.0.1");
         assert_eq!(spec.args.last().map(String::as_str), Some("true"));
+    }
+
+    #[test]
+    fn remote_mac_checks_host_keys_and_uses_the_tunnel() {
+        let local = VmConfig {
+            mode: Some(winios_core::VmMode::Local),
+            ..VmConfig::default()
+        };
+        let spec = ssh_spec(&local, "true");
+        assert!(spec.args.iter().any(|a| a == "StrictHostKeyChecking=no"));
+
+        let remote = VmConfig {
+            mode: Some(winios_core::VmMode::Remote),
+            ssh_host: "mac-ssh.example.com".into(),
+            ssh_transport: winios_core::SshTransport::CloudflareTunnel,
+            ..VmConfig::default()
+        };
+        let spec = ssh_spec(&remote, "true");
+        assert!(spec
+            .args
+            .iter()
+            .any(|a| a == "StrictHostKeyChecking=accept-new"));
+        assert!(!spec
+            .args
+            .iter()
+            .any(|a| a.starts_with("UserKnownHostsFile=")));
+        assert!(spec
+            .args
+            .iter()
+            .any(|a| a == "ProxyCommand=cloudflared access ssh --hostname %h"));
     }
 
     #[test]

@@ -87,6 +87,7 @@ fn ssh_common_options(port_flag: &str, vm: &VmConfig) -> Vec<String> {
         "-o".into(),
         "StrictHostKeyChecking=accept-new".into(),
     ];
+    args.extend(vm.ssh_transport_options());
     if let Some(key) = &vm.ssh_key_path {
         args.push("-i".into());
         args.push(key.display().to_string());

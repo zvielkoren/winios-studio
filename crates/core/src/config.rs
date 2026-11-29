@@ -128,10 +128,45 @@ impl Default for GeneralConfig {
     }
 }
 
-/// Docker-OSX / KVM VM settings.
+/// Where macOS runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VmMode {
+    /// A Mac or macOS VM elsewhere (e.g. on a Proxmox server), reached over SSH at
+    /// `ssh_host:ssh_port`. WinIOS does not start, stop or create it.
+    #[default]
+    Remote,
+    /// The Docker-OSX container on this PC, managed by WinIOS.
+    Local,
+}
+
+/// How WinIOS reaches a remote Mac's SSH server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SshTransport {
+    /// Plain TCP to `ssh_host:ssh_port` (LAN, VPN or a forwarded port).
+    #[default]
+    Direct,
+    /// SSH over HTTPS/WebSocket: `ssh_host` is a hostname that leads to the Mac's
+    /// SSH, either a Cloudflare Tunnel public hostname of type SSH or a reverse proxy
+    /// such as Nginx Proxy Manager in front of an SSH-over-WebSocket bridge
+    /// (`deploy/ssh-bridge`). `cloudflared access ssh` carries the connection, so
+    /// no SSH port is open. Requires `cloudflared` on this PC.
+    CloudflareTunnel,
+}
+
+/// `ProxyCommand` used for [`SshTransport::CloudflareTunnel`].
+pub const CLOUDFLARED_PROXY_COMMAND: &str = "cloudflared access ssh --hostname %h";
+
+/// macOS host settings: a remote Mac, or the local Docker-OSX / KVM VM.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct VmConfig {
+    /// Where macOS runs. New configs default to [`VmMode::Remote`]; configs written
+    /// before this field existed have no value and keep using the local VM (see
+    /// [`VmConfig::mode`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<VmMode>,
     pub container_name: String,
     pub image: String,
     /// macOS release to fetch from Apple recovery servers (e.g. "sonoma", "ventura").
@@ -143,6 +178,8 @@ pub struct VmConfig {
     pub ssh_port: u16,
     pub ssh_user: String,
     pub ssh_key_path: Option<PathBuf>,
+    /// How a remote Mac is reached (ignored for the local VM).
+    pub ssh_transport: SshTransport,
     /// Windows directory shared into the guest.
     pub shared_host_dir: Option<PathBuf>,
     /// Mount point of the shared directory inside macOS.
@@ -152,6 +189,7 @@ pub struct VmConfig {
 impl Default for VmConfig {
     fn default() -> Self {
         Self {
+            mode: Some(VmMode::Remote),
             container_name: "winios-macos".into(),
             image: "sickcodes/docker-osx:latest".into(),
             macos_version: "sonoma".into(),
@@ -162,8 +200,62 @@ impl Default for VmConfig {
             ssh_port: 50922,
             ssh_user: "user".into(),
             ssh_key_path: None,
+            ssh_transport: SshTransport::Direct,
             shared_host_dir: None,
             shared_guest_dir: "/Users/user/winios-shared".into(),
+        }
+    }
+}
+
+impl VmConfig {
+    /// Effective mode: an unset `mode` (config from before remote Macs were
+    /// supported) means the local VM.
+    pub fn mode(&self) -> VmMode {
+        self.mode.unwrap_or(VmMode::Local)
+    }
+
+    /// Whether macOS is a remote Mac that WinIOS only reaches over SSH.
+    pub fn is_remote(&self) -> bool {
+        self.mode() == VmMode::Remote
+    }
+
+    /// Whether a remote Mac's address still needs to be entered (empty or the
+    /// local loopback default).
+    pub fn remote_host_missing(&self) -> bool {
+        let host = self.ssh_host.trim();
+        self.is_remote()
+            && (host.is_empty()
+                || host.eq_ignore_ascii_case("localhost")
+                || host
+                    .parse::<std::net::IpAddr>()
+                    .is_ok_and(|ip| ip.is_loopback()))
+    }
+
+    /// Whether SSH goes through a Cloudflare Tunnel (remote Mac only).
+    pub fn uses_cloudflare_tunnel(&self) -> bool {
+        self.is_remote() && self.ssh_transport == SshTransport::CloudflareTunnel
+    }
+
+    /// Extra `ssh` / `scp` options for the transport, e.g.
+    /// `-o ProxyCommand=cloudflared access ssh --hostname %h`. Empty for direct SSH.
+    pub fn ssh_transport_options(&self) -> Vec<String> {
+        if self.uses_cloudflare_tunnel() {
+            vec![
+                "-o".into(),
+                format!("ProxyCommand={CLOUDFLARED_PROXY_COMMAND}"),
+            ]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Host directory shared into macOS over 9p. Only the local VM can mount it;
+    /// a remote Mac gets sources over `scp` instead.
+    pub fn active_shared_host_dir(&self) -> Option<&std::path::Path> {
+        if self.is_remote() {
+            None
+        } else {
+            self.shared_host_dir.as_deref()
         }
     }
 }

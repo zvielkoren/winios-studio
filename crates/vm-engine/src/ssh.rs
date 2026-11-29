@@ -28,7 +28,7 @@ pub fn ssh_command(config: &VmConfig, remote_command: &str) -> CommandSpec {
         "-o".into(),
         "BatchMode=yes".into(),
     ]);
-    push_key(spec, config)
+    push_key(spec.args(config.ssh_transport_options()), config)
         .arg(destination(config))
         .arg("--")
         .arg(remote_command)
@@ -48,7 +48,7 @@ pub fn ssh_probe_command(config: &VmConfig, connect_timeout: Duration) -> Comman
         "-p".into(),
         config.ssh_port.to_string(),
     ]);
-    push_key(spec, config)
+    push_key(spec.args(config.ssh_transport_options()), config)
         .arg(destination(config))
         .arg("true")
         // Hard upper bound in case the TCP connect succeeds but the handshake hangs.

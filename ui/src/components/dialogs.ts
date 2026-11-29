@@ -1,7 +1,7 @@
 /** Modal dialogs: Doctor & Setup, and Settings. */
 
 import type { StudioState } from "../lib/reducer";
-import type { AppConfig, CheckStatus, DoctorCheck, SigningMode, VideoBackend } from "../types";
+import type { AppConfig, CheckStatus, DoctorCheck, SigningMode, SshTransport, VideoBackend, VmMode } from "../types";
 import type { AppContext } from "./context";
 import { h, icon, ICONS, setText } from "./dom";
 
@@ -204,11 +204,16 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
   {
     title: "macOS VM",
     fields: [
-      { label: "macOS version", path: "vm.macosVersion", kind: "select", options: [["sonoma", "Sonoma"], ["ventura", "Ventura"], ["monterey", "Monterey"], ["sequoia", "Sequoia"]] },
-      { label: "CPUs", path: "vm.cpus", kind: "number" },
-      { label: "RAM (GB)", path: "vm.ramGb", kind: "number" },
-      { label: "Disk (GB)", path: "vm.diskGb", kind: "number" },
-      { label: "SSH port", path: "vm.sshPort", kind: "number" },
+      // "local" first: configs from before 1.0.6 have no mode and mean the local VM.
+      { label: "macOS runs on", path: "vm.mode", kind: "select", options: [["local", "A VM on this PC (Docker-OSX)"], ["remote", "A remote Mac / server VM (SSH)"]] satisfies [VmMode, string][] },
+      { label: "Connect via", path: "vm.sshTransport", kind: "select", options: [["direct", "Direct SSH (LAN, VPN or forwarded port)"], ["cloudflareTunnel", "Cloudflare Tunnel / Nginx Proxy Manager (cloudflared over HTTPS)"]] satisfies [SshTransport, string][], hint: "Remote Mac only" },
+      { label: "SSH address", path: "vm.sshHost", kind: "text", hint: "Remote Mac: its address, or the HTTPS hostname (Cloudflare Tunnel / NPM). Local VM: 127.0.0.1" },
+      { label: "SSH port", path: "vm.sshPort", kind: "number", hint: "Cloudflare Tunnel / NPM: 22. Local VM: 50922" },
+      { label: "macOS user", path: "vm.sshUser", kind: "text" },
+      { label: "macOS version", path: "vm.macosVersion", kind: "select", options: [["sonoma", "Sonoma 14"], ["sequoia", "Sequoia 15"], ["tahoe", "Tahoe 26 (experimental in Docker-OSX)"], ["ventura", "Ventura 13"], ["monterey", "Monterey 12"]], hint: "Local VM only" },
+      { label: "CPUs", path: "vm.cpus", kind: "number", hint: "Local VM only" },
+      { label: "RAM (GB)", path: "vm.ramGb", kind: "number", hint: "Local VM only" },
+      { label: "Disk (GB)", path: "vm.diskGb", kind: "number", hint: "Local VM only" },
     ],
   },
   {

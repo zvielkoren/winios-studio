@@ -39,6 +39,12 @@ pub struct GuidedStatus {
     pub iphones: Vec<UsbipdDevice>,
     /// Problems gathering the snapshot (e.g. Docker not running).
     pub warnings: Vec<String>,
+    /// macOS is a remote Mac (e.g. a Proxmox VM) reached over SSH, not the local VM.
+    pub remote: bool,
+    /// `host:port` of the remote Mac; `None` until an address is entered.
+    pub remote_address: Option<String>,
+    /// SSH to the remote Mac goes through a Cloudflare Tunnel (`cloudflared`).
+    pub cloudflare_tunnel: bool,
 }
 
 async fn installed_viewer() -> Option<String> {
@@ -56,19 +62,30 @@ pub async fn guided_status(state: State<'_, AppState>) -> CommandResult<GuidedSt
     let vm = state.vm();
     let cfg = state.config.get();
     let mut warnings = Vec::new();
-    let (container_exists, console_published) = match vm.console_published().await {
-        Ok(p) => (p.is_some(), p),
-        Err(e) => {
-            warnings.push(e.to_string());
-            (false, None)
+    let remote = cfg.vm.is_remote();
+    let cloudflare_tunnel = cfg.vm.uses_cloudflare_tunnel();
+    let remote_address = (remote && !cfg.vm.remote_host_missing())
+        .then(|| format!("{}:{}", cfg.vm.ssh_host.trim(), cfg.vm.ssh_port));
+    let (container_exists, console_published) = if remote {
+        (false, None)
+    } else {
+        match vm.console_published().await {
+            Ok(p) => (p.is_some(), p),
+            Err(e) => {
+                warnings.push(e.to_string());
+                (false, None)
+            }
         }
     };
-    let vm_phase = if container_exists {
+    let vm_phase = if remote || container_exists {
         vm.status().await.map(|s| s.phase).unwrap_or(VmPhase::Error)
     } else {
         VmPhase::NotInstalled
     };
-    let running = matches!(vm_phase, VmPhase::Running | VmPhase::Booting);
+    // A remote Mac is probed whenever it has an address, so the wizard can tell
+    // "not reachable" from "needs key".
+    let running =
+        matches!(vm_phase, VmPhase::Running | VmPhase::Booting) || remote_address.is_some();
     let ssh = if running {
         match vm.guest_ssh_status().await {
             Ok(s) => Some(s),
@@ -101,6 +118,9 @@ pub async fn guided_status(state: State<'_, AppState>) -> CommandResult<GuidedSt
         ssh_user: cfg.vm.ssh_user,
         iphones,
         warnings,
+        remote,
+        remote_address,
+        cloudflare_tunnel,
     })
 }
 
@@ -213,8 +233,14 @@ mod tests {
             ssh_user: "user".into(),
             iphones: vec![],
             warnings: vec![],
+            remote: true,
+            remote_address: Some("mac.example.net:22022".into()),
+            cloudflare_tunnel: true,
         };
         let v = serde_json::to_value(&s).unwrap();
+        assert_eq!(v["remote"], true);
+        assert_eq!(v["remoteAddress"], "mac.example.net:22022");
+        assert_eq!(v["cloudflareTunnel"], true);
         assert_eq!(v["consolePublished"], false);
         assert_eq!(v["ssh"], "needsKey");
         assert_eq!(v["vncAddress"], "localhost:5999");

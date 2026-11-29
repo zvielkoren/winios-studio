@@ -66,7 +66,18 @@ describe("guided setup steps", () => {
     sshUser: "user",
     iphones: [],
     warnings: [],
+    remote: false,
+    remoteAddress: null,
+    cloudflareTunnel: false,
   };
+
+  it("remote Mac: address first, then the install on the server, then connect", () => {
+    const remote = { ...base, remote: true, containerExists: false, consolePublished: null, vmPhase: "notInstalled" as const, ssh: null };
+    expect(wizardSteps(remote, null).slice(0, 3)).toEqual(["active", "waiting", "waiting"]);
+    const addressed = { ...remote, remoteAddress: "mac.example.net:22022", vmPhase: "stopped" as const, ssh: "unreachable" as const };
+    expect(wizardSteps(addressed, null).slice(0, 3)).toEqual(["done", "active", "waiting"]);
+    expect(wizardSteps({ ...addressed, ssh: "needsKey" }, null).slice(0, 3)).toEqual(["done", "done", "active"]);
+  });
 
   it("asks to recreate a VM without console first", () => {
     expect(wizardSteps({ ...base, consolePublished: false }, null).slice(0, 3)).toEqual(["active", "waiting", "waiting"]);

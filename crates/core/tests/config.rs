@@ -231,3 +231,66 @@ fn default_backend_needs_no_extra_install() {
     let cfg = AppConfig::from_toml_str("[mirror]\nbackend = \"usbScreenshot\"\n").unwrap();
     assert_eq!(cfg.mirror.backend, VideoBackend::UsbScreenshot);
 }
+
+#[test]
+fn new_configs_use_a_remote_mac_old_ones_keep_the_local_vm() {
+    use winios_core::VmMode;
+    let fresh = AppConfig::default();
+    assert_eq!(fresh.vm.mode(), VmMode::Remote);
+    assert!(
+        fresh.vm.remote_host_missing(),
+        "loopback default is not a remote Mac"
+    );
+    let text = fresh.to_toml_string().unwrap();
+    assert!(text.contains("mode = \"remote\""), "{text}");
+    assert_eq!(
+        AppConfig::from_toml_str(&text).unwrap().vm.mode(),
+        VmMode::Remote
+    );
+
+    // A config saved by 1.0.5 has a [vm] section without `mode`.
+    let old = AppConfig::from_toml_str("[vm]\nsshHost = \"127.0.0.1\"\nsshPort = 50922\n").unwrap();
+    assert_eq!(old.vm.mode, None);
+    assert_eq!(old.vm.mode(), VmMode::Local);
+    assert!(!old.vm.remote_host_missing());
+    let resaved = AppConfig::from_toml_str(&old.to_toml_string().unwrap()).unwrap();
+    assert_eq!(
+        resaved.vm.mode, None,
+        "saving must not flip an old setup to remote"
+    );
+
+    let remote = AppConfig::from_toml_str(
+        "[vm]\nmode = \"remote\"\nsshHost = \"mac.example.net\"\nsshPort = 22022\nsharedHostDir = 'C:\\src'\n",
+    )
+    .unwrap();
+    assert!(remote.vm.is_remote());
+    assert!(!remote.vm.remote_host_missing());
+    assert!(
+        remote.vm.active_shared_host_dir().is_none(),
+        "9p only works locally"
+    );
+}
+
+#[test]
+fn cloudflare_tunnel_adds_a_proxy_command_for_remote_macs_only() {
+    let cfg = AppConfig::from_toml_str(
+        "[vm]\nmode = \"remote\"\nsshHost = \"mac-ssh.example.com\"\nsshPort = 22\nsshTransport = \"cloudflareTunnel\"\n",
+    )
+    .unwrap();
+    assert!(cfg.vm.uses_cloudflare_tunnel());
+    assert_eq!(
+        cfg.vm.ssh_transport_options(),
+        ["-o", "ProxyCommand=cloudflared access ssh --hostname %h"]
+    );
+
+    let mut local = cfg.vm.clone();
+    local.mode = Some(winios_core::VmMode::Local);
+    assert!(
+        local.ssh_transport_options().is_empty(),
+        "the local VM is always direct"
+    );
+
+    let direct = AppConfig::default();
+    assert_eq!(direct.vm.ssh_transport, winios_core::SshTransport::Direct);
+    assert!(direct.vm.ssh_transport_options().is_empty());
+}

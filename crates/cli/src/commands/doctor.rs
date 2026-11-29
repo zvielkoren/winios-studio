@@ -52,7 +52,9 @@ pub async fn run_checks(ctx: &AppContext) -> Vec<DoctorCheck> {
         ctx.runner.clone(),
         ctx.bin_dir.clone(),
         Some(ctx.bus.clone()),
-    );
+    )
+    .with_local_vm(!ctx.config.get().vm.is_remote())
+    .with_cloudflare_tunnel(ctx.config.get().vm.uses_cloudflare_tunnel());
     let mut rx = ctx.bus.subscribe();
     let spinner = ctx.ui.spinner("Running environment checks…");
     let fut = doctor.run_all();

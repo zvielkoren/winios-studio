@@ -1,0 +1,30 @@
+# SSH-over-WebSocket bridge so WinIOS Studio can reach the Mac through Nginx Proxy Manager
+# (or any HTTPS reverse proxy), with no SSH port open to the internet.
+#
+#   PC: ssh -o ProxyCommand="cloudflared access ssh --hostname %h" … (WinIOS does this)
+#        → HTTPS / WebSocket → Cloudflare (optional) → Nginx Proxy Manager
+#        → this bridge (:8022) → the Mac's SSH (MAC_SSH)
+#
+# Run it on a machine Nginx Proxy Manager can reach (usually the same Docker host):
+#
+#   curl -fsSLO https://raw.githubusercontent.com/zvielkoren/winios-studio/main/deploy/ssh-bridge/compose.yaml
+#   MAC_SSH=192.168.1.50:22 docker compose up -d
+#
+# Then in Nginx Proxy Manager add a Proxy Host:
+#   Domain: mac-ssh.example.com   Scheme: http   Forward host: <this machine's IP>
+#   Forward port: 8022   [x] Websockets Support   SSL: your certificate (or Cloudflare's)
+# and in WinIOS Studio choose Connect via "Cloudflare Tunnel / Nginx Proxy Manager".
+#
+# The bridge only forwards bytes to MAC_SSH; SSH itself stays end-to-end encrypted
+# between your PC and the Mac, and WinIOS turns off password login on the Mac.
+
+name: winios-ssh-bridge
+
+services:
+  bridge:
+    image: ghcr.io/vi/websocat:v1.14.0   # github.com/vi/websocat (MIT)
+    container_name: winios-ssh-bridge
+    command: ["--binary", "-E", "ws-l:0.0.0.0:8080", "tcp:${MAC_SSH:?set MAC_SSH to the Mac's IP:port, e.g. 192.168.1.50:22}"]
+    ports:
+      - "${BRIDGE_PORT:-8022}:8080"
+    restart: unless-stopped

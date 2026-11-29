@@ -47,6 +47,7 @@ export function defaultConfig(): AppConfig {
     version: 1,
     general: { logLevel: "info", wslDistro: "Ubuntu", binDir: null },
     vm: {
+      mode: "remote",
       containerName: "winios-macos",
       image: "sickcodes/docker-osx:latest",
       macosVersion: "sonoma",
@@ -57,6 +58,7 @@ export function defaultConfig(): AppConfig {
       sshPort: 50922,
       sshUser: "user",
       sshKeyPath: null,
+      sshTransport: "direct",
       sharedHostDir: null,
       sharedGuestDir: "/Users/user/winios-shared",
     },
@@ -170,6 +172,9 @@ export class MockBackend implements Backend {
     sshUser: "user",
     iphones: [{ busid: "1-9", vid: "05ac", pid: "12a8", description: "Apple Mobile Device USB Composite Device", state: "notShared" }],
     warnings: [],
+    remote: false,
+    remoteAddress: null,
+    cloudflareTunnel: false,
   };
   private provisionRuns = 0;
   private vmPhase: VmPhase = "stopped";
@@ -701,9 +706,24 @@ export class MockBackend implements Backend {
         this.pushLog("SpringBoard", "info", `Hardware button: ${String(args.button)}`);
         return null;
       }
-      case "guided_status":
+      case "guided_status": {
         await sleep(150);
-        return structuredClone(this.guided);
+        const vm = this.config.vm;
+        const remote = vm.mode === "remote";
+        const host = vm.sshHost.trim();
+        const remoteAddress = remote && host && host !== "127.0.0.1" && host !== "localhost" ? `${host}:${vm.sshPort}` : null;
+        if (!remote) return structuredClone({ ...this.guided, remote, remoteAddress: null, cloudflareTunnel: false });
+        return structuredClone({
+          ...this.guided,
+          remote,
+          remoteAddress,
+          cloudflareTunnel: vm.sshTransport === "cloudflareTunnel",
+          containerExists: false,
+          consolePublished: null,
+          vmPhase: remoteAddress ? "stopped" : "notInstalled",
+          ssh: remoteAddress ? "unreachable" : null,
+        });
+      }
       case "guided_recreate_vm":
         for (const [c, m] of [["docker-osx-image", "Pulling sickcodes/docker-osx"], ["macos-recovery", "Downloading macOS recovery from Apple"], ["docker-osx-container", "Creating container winios-macos"]] as const) {
           for (let p = 0; p <= 100; p += 50) {

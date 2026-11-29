@@ -3,8 +3,9 @@
 **Build, sign, deploy, mirror and debug iOS & Flutter apps from Windows 11 — no Mac on your desk.**
 
 WinIOS Studio is an open-source desktop app (Tauri v2) and CLI (`winios`), written in
-100% Rust, that orchestrates a headless macOS build host (Docker-OSX on WSL2/KVM),
-forwards your iPhone over USB into WSL2, signs and installs `.ipa` files, mirrors the
+100% Rust. It drives a macOS build host over SSH: by default a remote Mac (a Mac you
+own, or a macOS VM on your own server such as Proxmox), or a headless Docker-OSX VM on
+this PC (WSL2/KVM). It also forwards your iPhone over USB into WSL2, signs and installs `.ipa` files, mirrors the
 device screen with mouse-to-touch control, and streams live syslog and audio/DSP
 telemetry into a studio-style UI.
 
@@ -14,7 +15,7 @@ telemetry into a studio-style UI.
 > macOS only on Apple-branded hardware. WinIOS Studio does **not** include or
 > redistribute macOS or any Apple software; on explicit request it fetches recovery
 > images from Apple's own servers. You are responsible for complying with the licenses
-> that apply to you.
+> that apply to you. See [Legal](#legal).
 
 ---
 
@@ -126,10 +127,16 @@ All runtime state is published on a `tokio::broadcast` `EventBus` as typed `AppE
 
 ## Requirements
 
-- Windows 11 (or Windows 10 21H2+), x64 CPU with VT-x/AMD-V enabled in firmware
-- WSL2 with nested virtualization (`/dev/kvm`) and Docker Desktop (WSL2 backend)
-- 16 GB RAM recommended (8 GB for the macOS guest), ~150 GB free disk
+- Windows 11 (or Windows 10 21H2+), x64
 - An iPhone + USB cable for deployment, syslog and mirroring
+- A macOS build host, one of:
+  - **Remote Mac (default):** a Mac with Remote Login, or a macOS VM on your server,
+    reachable over SSH (LAN, VPN, port forward, a Cloudflare Tunnel or Nginx Proxy
+    Manager). See
+    [deploy/README.md](deploy/README.md) for a Proxmox script and a Docker Compose file.
+  - **Local VM:** VT-x/AMD-V enabled in firmware, WSL2 with nested virtualization
+    (`/dev/kvm`) and Docker Desktop (WSL2 backend), 16 GB RAM (8 GB for the guest) and
+    ~150 GB free disk. Choose it in Settings → macOS VM → "macOS runs on".
 
 `winios doctor` tells you exactly what is missing.
 
@@ -232,12 +239,17 @@ Settings live in `%APPDATA%\WinIOS-Studio\config.toml`; downloaded tools in
 
 ```toml
 [vm]
+mode = "remote"                     # or "local" for the Docker-OSX VM on this PC
+sshHost = "mac-ssh.example.com"
+sshPort = 22
+sshUser = "dev"
+sshTransport = "cloudflareTunnel"   # HTTPS via cloudflared (Cloudflare Tunnel or NPM), or "direct"
+# Local VM only:
 containerName = "winios-macos"
 image = "sickcodes/docker-osx:latest"
 macosVersion = "sonoma"
 cpus = 4
 ramGb = 8
-sshPort = 50922
 
 [build]
 projectDir = 'C:\src\my_flutter_app'
@@ -309,6 +321,34 @@ WinIOS Studio orchestrates excellent open-source projects:
 [UxPlay](https://github.com/FDH2/UxPlay),
 [WebDriverAgent](https://github.com/appium/WebDriverAgent) and
 [Tauri](https://tauri.app/).
+
+## Legal
+
+WinIOS Studio is original open-source software, written from scratch and published
+under the MIT license. It is meant for lawful use: building, signing and testing **your
+own** apps on **your own** devices.
+
+- **No Apple software inside.** This repository and its releases contain no macOS, no
+  Xcode, no Apple firmware, keys or binaries. macOS recovery images are downloaded only
+  from Apple's own servers, only when you ask for it, and checked against Apple's
+  chunklist.
+- **Running macOS is governed by Apple's license.** Apple's macOS Software License
+  Agreement permits running macOS only on Apple-branded hardware. Using a Mac you own,
+  or a rented cloud Mac, as the remote Mac is the setup that license allows. The
+  Docker-OSX and Proxmox VM options run macOS on non-Apple hardware, which that license
+  does not permit. Whether you may use them is your responsibility.
+- **Signing and installing apps** use Apple's own mechanisms: your Apple Developer
+  certificate and provisioning profile, or a free Apple ID through AltServer or
+  Sideloadly, within Apple's limits. WinIOS does not bypass iOS code signing,
+  jailbreak devices or install apps you have no right to.
+- **Third-party tools** that WinIOS downloads or runs keep their own licenses. These
+  include Docker-OSX (GPL-3.0), OpenCore-ISO (MIT), libimobiledevice (LGPL-2.1),
+  usbipd-win (GPL-3.0), zsign (MIT), UxPlay (GPL-3.0) and cloudflared (Apache-2.0).
+- **Not affiliated with Apple.** WinIOS Studio is not affiliated with, endorsed by or
+  sponsored by Apple Inc. Apple, iPhone, iOS, macOS and Xcode are trademarks of Apple
+  Inc., used here only to describe compatibility.
+
+This section describes the project; it is not legal advice.
 
 ## License
 

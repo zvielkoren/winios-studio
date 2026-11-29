@@ -263,7 +263,9 @@ pub async fn run_doctor(state: State<'_, AppState>) -> CommandResult<Vec<DoctorC
         state.runner.clone(),
         bin_dir(&cfg)?,
         Some(state.bus.clone()),
-    );
+    )
+    .with_local_vm(!cfg.vm.is_remote())
+    .with_cloudflare_tunnel(cfg.vm.uses_cloudflare_tunnel());
     Ok(doctor.run_all().await)
 }
 
@@ -276,7 +278,9 @@ pub async fn run_setup(
     let request = request.unwrap_or_default();
     let cfg = state.config.get();
     let bin = bin_dir(&cfg)?;
-    let doctor = Doctor::new(state.runner.clone(), bin.clone(), Some(state.bus.clone()));
+    let doctor = Doctor::new(state.runner.clone(), bin.clone(), Some(state.bus.clone()))
+        .with_local_vm(!cfg.vm.is_remote())
+        .with_cloudflare_tunnel(cfg.vm.uses_cloudflare_tunnel());
     let mut checks = doctor.run_all().await;
     let mut outcomes = Vec::new();
     if request.install_dependencies {

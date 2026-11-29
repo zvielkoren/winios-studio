@@ -50,6 +50,11 @@ fn base_mock() -> std::sync::Arc<MockCommandRunner> {
         &["run", "--rm", "--device", "/dev/kvm"],
         CommandOutput::ok(""),
     );
+    mock.on(
+        "docker",
+        &["run", "--rm", "--user", "root"],
+        CommandOutput::ok(""),
+    );
     mock.on_stream("docker", &["pull"], PULL.lines().collect());
     mock.on("docker", &["inspect"], CommandOutput::failed(1, MISSING));
     mock.on("docker", &["create"], CommandOutput::ok("3f2a9b1c0d4e\n"));
@@ -63,9 +68,16 @@ async fn setup_pulls_fetches_and_creates() {
     let mock = base_mock();
     let bus = EventBus::default();
     let mut rx = bus.subscribe();
-    let engine = VmEngine::new(mock.clone(), VmConfig::default(), bus)
-        .with_boot_policy(BootPolicy::immediate(Duration::from_millis(10)))
-        .with_recovery_client(RecoveryClient::with_base_url(server.uri()).unwrap());
+    let engine = VmEngine::new(
+        mock.clone(),
+        VmConfig {
+            mode: Some(winios_core::VmMode::Local),
+            ..VmConfig::default()
+        },
+        bus,
+    )
+    .with_boot_policy(BootPolicy::immediate(Duration::from_millis(10)))
+    .with_recovery_client(RecoveryClient::with_base_url(server.uri()).unwrap());
     let cache = tempfile::tempdir().unwrap();
 
     engine
@@ -92,6 +104,30 @@ async fn setup_pulls_fetches_and_creates() {
         .any(|a| a.ends_with(":/winios/recovery:ro")));
     assert!(create.args.contains(&"--device".to_string()));
     assert!(create.args.contains(&"SHORTNAME=sonoma".to_string()));
+    assert!(create
+        .args
+        .contains(&"winios-macos-disk:/winios/disk".to_string()));
+
+    // The disk volume is prepared (sized disk + converted recovery) before create.
+    let calls = mock.calls();
+    let prepare_idx = calls
+        .iter()
+        .position(|c| {
+            c.args
+                .starts_with(&["run".into(), "--rm".into(), "--user".into()])
+        })
+        .expect("disk volume prepared");
+    let create_idx = calls
+        .iter()
+        .position(|c| c.args.first().map(String::as_str) == Some("create"))
+        .unwrap();
+    assert!(prepare_idx < create_idx);
+    let prepare = &calls[prepare_idx].args;
+    assert!(prepare.iter().any(|a| a.ends_with(":/winios/recovery:ro")));
+    assert!(prepare
+        .last()
+        .unwrap()
+        .contains("qemu-img create -f qcow2 mac_hdd_ng.img 128G"));
 
     let mut phases = Vec::new();
     let mut image_percents = Vec::new();
@@ -135,7 +171,14 @@ async fn setup_fails_without_kvm() {
     );
     let bus = EventBus::default();
     let mut rx = bus.subscribe();
-    let engine = VmEngine::new(mock.clone(), VmConfig::default(), bus);
+    let engine = VmEngine::new(
+        mock.clone(),
+        VmConfig {
+            mode: Some(winios_core::VmMode::Local),
+            ..VmConfig::default()
+        },
+        bus,
+    );
     let err = engine.setup(SetupOptions::default()).await.unwrap_err();
     assert!(
         matches!(err, VmError::KvmUnavailable(ref m) if m.contains("/dev/kvm")),
@@ -159,8 +202,15 @@ async fn setup_wsl_kvm_check_and_docker_down() {
         &["version"],
         CommandOutput::failed(1, "error during connect: docker daemon is not running"),
     );
-    let engine = VmEngine::new(mock, VmConfig::default(), EventBus::default())
-        .with_kvm_check(KvmCheck::WslDevice);
+    let engine = VmEngine::new(
+        mock,
+        VmConfig {
+            mode: Some(winios_core::VmMode::Local),
+            ..VmConfig::default()
+        },
+        EventBus::default(),
+    )
+    .with_kvm_check(KvmCheck::WslDevice);
     assert!(matches!(
         engine.setup(SetupOptions::default()).await,
         Err(VmError::DockerUnavailable(_))
@@ -172,8 +222,15 @@ async fn setup_wsl_kvm_check_and_docker_down() {
         &["--", "test", "-e", "/dev/kvm"],
         CommandOutput::failed(1, ""),
     );
-    let engine = VmEngine::new(mock, VmConfig::default(), EventBus::default())
-        .with_kvm_check(KvmCheck::WslDevice);
+    let engine = VmEngine::new(
+        mock,
+        VmConfig {
+            mode: Some(winios_core::VmMode::Local),
+            ..VmConfig::default()
+        },
+        EventBus::default(),
+    )
+    .with_kvm_check(KvmCheck::WslDevice);
     assert!(matches!(
         engine.check_kvm().await,
         Err(VmError::KvmUnavailable(_))

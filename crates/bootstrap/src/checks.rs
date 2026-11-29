@@ -29,6 +29,10 @@ pub mod ids {
     /// winget (needed for auto-install).
     pub const WINGET: &str = "winget";
 
+    /// `cloudflared` (SSH to a remote Mac through a Cloudflare Tunnel). Only run
+    /// when enabled with [`crate::Doctor::with_cloudflare_tunnel`], after [`ALL`].
+    pub const CLOUDFLARED: &str = "cloudflared";
+
     /// Every check id in the order [`crate::Doctor::run_all`] reports them.
     pub const ALL: [&str; 10] = [
         WINDOWS_VERSION,

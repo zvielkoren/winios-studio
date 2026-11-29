@@ -1,0 +1,63 @@
+# Docker-OSX on a Linux server with KVM, for WinIOS Studio's remote Mac mode.
+#
+#   curl -fsSLO https://raw.githubusercontent.com/zvielkoren/winios-studio/main/deploy/docker-osx/compose.yaml
+#   docker compose up -d                    # MACOS=sequoia docker compose up -d for another release
+#
+# Same settings WinIOS Studio uses for its local VM (CPU model, OpenCore config, vmxnet3
+# network card, a persistent disk volume). Needs /dev/kvm on an x86-64 host.
+#
+# Console (to install macOS): ssh -L 5999:localhost:5999 <server>, then a VNC viewer at
+# localhost:5999. It is published on 127.0.0.1 only because QEMU's VNC has no password.
+# SSH for WinIOS: port 50922 on the server. Point a Cloudflare Tunnel (service type SSH,
+# URL <server IP>:50922), your VPN or a router port forward at it.
+#
+# macOS licensing: Apple's macOS EULA only permits running macOS on Apple-branded
+# hardware. Docker-OSX downloads macOS recovery from Apple's servers when the container
+# first starts; nothing here contains macOS. You are responsible for license compliance.
+
+name: winios-macos
+
+services:
+  disk:
+    # Creates the macOS disk once (Docker-OSX does not create a custom IMAGE_PATH).
+    image: sickcodes/docker-osx:latest
+    user: root
+    entrypoint:
+      - /bin/bash
+      - -c
+      - >-
+        cd /winios/disk &&
+        { [ -s mac_hdd_ng.img ] || qemu-img create -f qcow2 mac_hdd_ng.img ${DISK_GB:-128}G; } &&
+        chown -R 1000:1000 /winios/disk
+    volumes:
+      - macos-disk:/winios/disk
+
+  macos:
+    image: sickcodes/docker-osx:latest
+    container_name: winios-macos
+    depends_on:
+      disk:
+        condition: service_completed_successfully
+    devices:
+      - /dev/kvm
+    ports:
+      - "50922:10022"
+      - "127.0.0.1:5999:5999"
+    environment:
+      SHORTNAME: ${MACOS:-sonoma}
+      RAM: ${RAM_GB:-8}
+      SMP: ${CPUS:-4}
+      CORES: ${CPUS:-4}
+      GENERATE_UNIQUE: "true"
+      CPU: Haswell-noTSX
+      CPUID_FLAGS: kvm=on,vendor=GenuineIntel,+invtsc,vmware-cpuid-freq=on
+      MASTER_PLIST_URL: https://raw.githubusercontent.com/sickcodes/osx-serial-generator/master/config-custom-sonoma.plist
+      NETWORKING: vmxnet3
+      IMAGE_PATH: /winios/disk/mac_hdd_ng.img
+      EXTRA: -display none -vnc 0.0.0.0:99
+    volumes:
+      - macos-disk:/winios/disk
+    restart: unless-stopped
+
+volumes:
+  macos-disk:

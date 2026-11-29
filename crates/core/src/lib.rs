@@ -27,8 +27,9 @@ pub mod state;
 pub use bus::EventBus;
 pub use config::{
     AppConfig, BuildConfig, ConfigIssue, ConfigManager, GeneralConfig, IssueSeverity,
-    MigrationReport, MirrorConfig, SigningConfig, SigningMode, TelemetryConfig, UpdateChannel,
-    UpdateConfig, UsbConfig, VideoBackend, VmConfig, CONFIG_VERSION,
+    MigrationReport, MirrorConfig, SigningConfig, SigningMode, SshTransport, TelemetryConfig,
+    UpdateChannel, UpdateConfig, UsbConfig, VideoBackend, VmConfig, VmMode,
+    CLOUDFLARED_PROXY_COMMAND, CONFIG_VERSION,
 };
 pub use error::{CoreError, Result};
 pub use events::*;

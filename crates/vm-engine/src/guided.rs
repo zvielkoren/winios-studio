@@ -57,6 +57,16 @@ impl VmEngine {
                 .stderr
                 .to_ascii_lowercase()
                 .contains("remote host identification has changed");
+            if host_changed && self.config.is_remote() {
+                // Over the internet a changed host key may be an interception; never
+                // drop the old key automatically there.
+                let host = format!("[{}]:{}", self.config.ssh_host, self.config.ssh_port);
+                return Err(VmError::Ssh(format!(
+                    "the remote Mac's SSH host key changed. If you did not reinstall macOS, \
+                     someone may be intercepting the connection. If you did, trust the new key \
+                     with: ssh-keygen -R \"{host}\""
+                )));
+            }
             if host_changed && attempt == 0 {
                 let host = format!("[{}]:{}", self.config.ssh_host, self.config.ssh_port);
                 tracing::info!(%host, "removing stale SSH host key (container was recreated)");
@@ -74,6 +84,9 @@ impl VmEngine {
     /// Whether the container publishes the VNC console (`None` = no container).
     #[tracing::instrument(skip(self))]
     pub async fn console_published(&self) -> Result<Option<bool>> {
+        if self.config.is_remote() {
+            return Ok(None);
+        }
         if self.container_state().await?.is_none() {
             return Ok(None);
         }
@@ -89,10 +102,17 @@ impl VmEngine {
         )))
     }
 
-    /// Delete the container (and the macOS disk inside it), create it again
-    /// with the VNC console and start it booting into the installer.
+    /// Delete the container, create it again with the VNC console and start it.
+    ///
+    /// The macOS disk lives in the [`docker::disk_volume_name`] volume and is kept;
+    /// only containers created before 1.0.6 (disk inside the container) lose it.
+    ///
+    /// [`docker::disk_volume_name`]: crate::docker::disk_volume_name
     #[tracing::instrument(skip(self, cancel))]
     pub async fn recreate_container(&self, cancel: CancellationToken) -> Result<()> {
+        if self.config.is_remote() {
+            return Err(self.remote_only_error("reinstall"));
+        }
         if self.container_state().await?.is_some() {
             self.publish_state(VmPhase::Stopping, Some("removing the old VM".into()));
             self.docker(Self::docker_spec(
@@ -110,6 +130,9 @@ impl VmEngine {
     /// installed over the VNC console).
     #[tracing::instrument(skip(self))]
     pub async fn boot_for_install(&self) -> Result<()> {
+        if self.config.is_remote() {
+            return Err(self.remote_only_error("start"));
+        }
         let state = self.container_state().await?.ok_or(VmError::NotInstalled)?;
         if !(state.running && !state.paused) {
             self.publish_state(VmPhase::Starting, None);
@@ -139,7 +162,7 @@ impl VmEngine {
                 let spec = CommandSpec::new("cmd")
                     .args(["/C", "start", ""])
                     .arg(*viewer)
-                    .arg(crate::docker::vnc_address());
+                    .args(provision::vnc_viewer_args(viewer));
                 self.runner.run_checked(&spec).await?;
                 return Ok(Some((*viewer).to_string()));
             }
@@ -213,11 +236,32 @@ impl VmEngine {
         }
         let with_key = self.clone().with_ssh_key(key.private_key.clone());
         match with_key.guest_ssh_status().await? {
-            GuestSshStatus::Ready => Ok(()),
-            other => Err(VmError::Ssh(format!(
-                "key was installed but key login still fails ({other:?})"
-            ))),
+            GuestSshStatus::Ready => {}
+            other => {
+                return Err(VmError::Ssh(format!(
+                    "key was installed but key login still fails ({other:?})"
+                )))
+            }
         }
+        if self.config.is_remote() {
+            // A remote Mac's SSH is reachable from the internet: now that the key
+            // works, stop accepting passwords.
+            let spec = provision::password_ssh_spec(
+                &self.config,
+                &askpass,
+                password,
+                provision::DISABLE_PASSWORD_LOGIN_SCRIPT,
+            );
+            let out = self.runner.run(&spec).await?;
+            if !out.success() {
+                return Err(VmError::Ssh(format!(
+                    "the key works, but turning off password login failed ({}); \
+                     run Connect again or disable it in /etc/ssh/sshd_config.d on the Mac",
+                    out.stderr.trim().lines().last().unwrap_or("no output")
+                )));
+            }
+        }
+        Ok(())
     }
 
     /// Install/verify the macOS toolchain step by step ([`GUEST_STEPS`]),

@@ -38,6 +38,13 @@ pub const WINGET_PACKAGES: &[WingetPackage] = &[
         // Docker Desktop adds the user to `docker-users`; a sign-out is required.
         reboot_required: true,
     },
+    WingetPackage {
+        check_id: ids::CLOUDFLARED,
+        component: "cloudflared",
+        id: "Cloudflare.cloudflared",
+        // winget adds it to PATH, which only new processes see.
+        reboot_required: false,
+    },
 ];
 
 /// Optional VNC viewer for the macOS VM console (not a doctor check; installed

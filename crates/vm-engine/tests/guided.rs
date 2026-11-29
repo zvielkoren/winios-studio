@@ -10,8 +10,15 @@ use winios_core::{CommandOutput, EventBus, VmConfig};
 use winios_vm_engine::{BootPolicy, GuestSshStatus, StepOutcome, VmEngine, VmError};
 
 fn engine(mock: Arc<MockCommandRunner>) -> VmEngine {
-    VmEngine::new(mock, VmConfig::default(), EventBus::default())
-        .with_boot_policy(BootPolicy::immediate(Duration::from_millis(200)))
+    VmEngine::new(
+        mock,
+        VmConfig {
+            mode: Some(winios_core::VmMode::Local),
+            ..VmConfig::default()
+        },
+        EventBus::default(),
+    )
+    .with_boot_policy(BootPolicy::immediate(Duration::from_millis(200)))
 }
 
 #[tokio::test]

@@ -553,7 +553,8 @@ impl BuildPipeline {
     }
 
     pub(crate) fn shared_folder(&self) -> Option<SharedFolder> {
-        let host = self.vm.shared_host_dir.clone()?;
+        // A remote Mac cannot mount the 9p share; sources go over scp instead.
+        let host = self.vm.active_shared_host_dir()?.to_path_buf();
         let guest = self.vm.shared_guest_dir.trim();
         if guest.is_empty() {
             return None;
